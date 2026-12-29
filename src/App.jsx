@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import './App.css'
-import { slotStyle, roomSlotStyle, WEAPON_SLOT, DECK_SLOT, DISCARD_SLOT, AVOID_SLOT } from './tableConfig.js'
+import { slotStyle, roomSlotStyle, ROOM_SLOTS, WEAPON_SLOT, DECK_SLOT, DISCARD_SLOT, AVOID_SLOT } from './tableConfig.js'
 
 const SUITS = {
   spade: { symbol: '♠', name: 'Spades', color: 'black', type: 'monster' },
@@ -10,6 +10,15 @@ const SUITS = {
 }
 const TYPE_LABEL = { monster: 'Monster', weapon: 'Weapon', potion: 'Potion' }
 
+// Background tracks in /public (shuffled: one random track per new game).
+const MUSIC_TRACKS = [
+  'Crow Outside the Door.mp3',
+  'The Lament of the Vielle.mp3',
+  "The Lute's Lament.mp3",
+  'The Minor Wheel.mp3',
+  'The Quiet Game.mp3',
+].map(name => encodeURI(`/${name}`))
+
 function cardValue(rank) {
   if (rank === 'A') return 14
   if (rank === 'K') return 13
@@ -18,7 +27,23 @@ function cardValue(rank) {
   return Number(rank)
 }
 
-function createDeck() {
+function randomSeed() {
+  return String(Math.floor(100000 + Math.random() * 900000))
+}
+
+// Seeded PRNG (mulberry32): same 6-digit seed always deals the same deck.
+function makeRng(seed) {
+  let state = Number(seed) >>> 0
+  return () => {
+    state = (state + 0x6D2B79F5) | 0
+    let t = Math.imul(state ^ (state >>> 15), 1 | state)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+  }
+}
+
+function createDeck(seed) {
+  const rng = makeRng(seed)
   const deck = []
   let id = 0
   const add = (suit, rank) => {
@@ -35,17 +60,17 @@ function createDeck() {
   }
   // Fisher-Yates shuffle
   for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
+    const j = Math.floor(rng() * (i + 1))
     ;[deck[i], deck[j]] = [deck[j], deck[i]]
   }
   return deck
 }
 
-function newGame() {
-  const deck = createDeck()
+function newGame(seed = randomSeed()) {
+  const deck = createDeck(seed)
   const room = deck.splice(0, 4)
   return {
-    hp: 20, deck, room, weapon: null, discard: [],
+    hp: 20, seed, deck, room, weapon: null, discard: [],
     resolvedThisTurn: 0, potionUsedThisTurn: false, fledLastRoom: false,
     pendingMonsterId: null, lastCard: null, outcome: null, score: null,
     log: ['New game. You have 20 health.'],
@@ -158,12 +183,7 @@ function canUseWeaponOn(s, monster) {
 
 // Meaning of a shown card, in Scoundrel context right now.
 function cardMeaning(s, card, inRoom = true) {
-  const sym = SUITS[card.suit].symbol
-  if (card.type === 'weapon') {
-    return s.weapon
-      ? `Weapon ${card.value}: take it. Your old weapon and its monsters are thrown away.`
-      : `Weapon ${card.value}: take it. It reduces monster damage by ${card.value}.`
-  }
+  if (card.type === 'weapon') return `Reduces damage by ${card.value}.`
   if (card.type === 'potion') {
     if (s.potionUsedThisTurn) return `Has no effect (you already healed this room).`
     const heal = Math.min(card.value, 20 - s.hp)
@@ -172,12 +192,11 @@ function cardMeaning(s, card, inRoom = true) {
       : `Heal ${heal} health (${s.hp} to ${s.hp + heal}). Only one potion works per room.`
   }
   // monster
-  if (!s.weapon) return `${sym} Monster ${card.value}: fight it with your fists and take ${card.value} damage.`
-  if (canUseWeaponOn(s, card)) {
+  if (s.weapon && canUseWeaponOn(s, card)) {
     const dmg = Math.max(0, card.value - s.weapon.card.value)
-    return `${sym} Monster ${card.value}: your weapon can beat it. With weapon: take ${dmg} damage. With fists: ${card.value} damage.`
+    return `${card.value} Damage, Weapon ${dmg}`
   }
-  return `${sym} Monster ${card.value}: your weapon cannot beat it (limit ${s.weapon.limit}). With fists: take ${card.value} damage.`
+  return `${card.value} Damage`
 }
 
 // Sprite sheet /cards.jpeg: 13 cols (A,2..10,J,Q,K) × 4 rows (♠ ♥ ♦ ♣)
@@ -222,11 +241,367 @@ function nextChoice(s, pending, canFlee) {
   return { title: `👉 Pick another card (${s.resolvedThisTurn} of 3 taken)`, detail: 'Click another monster, weapon, or potion. The last card left stays for the next room.' }
 }
 
+// Shown card in the Rules page: real sprite, real rank/suit.
+function rulesCard(rank, suit) {
+  return { id: `rules-${rank}-${suit}`, rank, suit, value: cardValue(rank), type: SUITS[suit].type }
+}
+
+function RuleCard({ card, caption }) {
+  return (
+    <div className="rule-card">
+      <CardView card={card} disabled />
+      <p>{caption}</p>
+    </div>
+  )
+}
+
+function RulesPage({ onClose }) {
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="rules-page" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+      <div className="rules-bar">
+        <h1 id="rules-title">How to play Scoundrel</h1>
+        <button type="button" className="btn btn-gilded-inset" onClick={onClose}>Back to game</button>
+      </div>
+
+      <div className="rules-body">
+        <section className="rule-section">
+          <h2>Your goal</h2>
+          <p>You start with <strong>20 health</strong>. Make it through the whole deck without your health reaching 0.</p>
+          <p>If the deck runs out, you win. If your health reaches 0, you lose.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>The three kinds of cards</h2>
+          <div className="rule-types">
+            <div className="rule-type">
+              <RuleCard card={rulesCard('7', 'club')} caption="Monster" />
+              <p><strong>Clubs and spades.</strong> Monsters hurt you when you fight them.</p>
+            </div>
+            <div className="rule-type">
+              <RuleCard card={rulesCard('5', 'diamond')} caption="Weapon" />
+              <p><strong>Diamonds 2 to 10.</strong> A weapon lowers the damage monsters do to you.</p>
+            </div>
+            <div className="rule-type">
+              <RuleCard card={rulesCard('6', 'heart')} caption="Potion" />
+              <p><strong>Hearts 2 to 10.</strong> A potion gives you health back.</p>
+            </div>
+          </div>
+          <p>Face cards count as numbers: Jack = 11, Queen = 12, King = 13, Ace = 14.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Rooms</h2>
+          <p>Each turn, 4 cards are dealt face up. Together they are your room.</p>
+          <p>Pick 3 of the 4 cards, one at a time, in any order you like. The 4th card stays on the table and joins the next room.</p>
+          <div className="rule-cards">
+            <RuleCard card={rulesCard('8', 'club')} caption="Monster 8" />
+            <RuleCard card={rulesCard('3', 'diamond')} caption="Weapon 3" />
+            <RuleCard card={rulesCard('4', 'heart')} caption="Potion 4" />
+            <RuleCard card={rulesCard('9', 'spade')} caption="Monster 9" />
+          </div>
+          <p className="rule-note">Pick any 3 of these 4. The card you leave stays for the next room.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Fighting a monster</h2>
+          <p>You can fight a monster in two ways:</p>
+          <ul>
+            <li><strong>With your fists:</strong> you lose health equal to the monster's number.</li>
+            <li><strong>With your weapon:</strong> you lose health equal to the monster's number minus your weapon's number. You never lose less than 0.</li>
+          </ul>
+          <div className="rule-cards">
+            <RuleCard card={rulesCard('5', 'diamond')} caption="Your 5♦ weapon" />
+            <RuleCard card={rulesCard('9', 'club')} caption="9♣ monster" />
+          </div>
+          <p className="rule-note">With your 5♦ weapon: 9 - 5 = take 4 damage. With your fists: take 9 damage.</p>
+          <p>If your weapon's number is equal to or bigger than the monster's number, you take 0 damage.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Your weapon's limit</h2>
+          <p>A new weapon can fight any monster.</p>
+          <p>After a weapon kills a monster, it can only fight monsters with <strong>that number or less</strong>. That number becomes the weapon's limit.</p>
+          <div className="rule-cards">
+            <RuleCard card={rulesCard('5', 'diamond')} caption="Your 5♦ weapon" />
+            <RuleCard card={rulesCard('4', 'club')} caption="Last kill: 4♣" />
+            <RuleCard card={rulesCard('9', 'club')} caption="9♣ is too strong" />
+          </div>
+          <p className="rule-note">This 5♦ weapon killed a 4♣, so it can only fight monsters of 4 or less. It cannot fight the 9♣. You must fight the 9♣ with your fists.</p>
+          <p>Your weapon is not lost. It stays ready for monsters of 4 or less.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Potions</h2>
+          <p>A potion heals you by its number, up to a maximum of 20 health.</p>
+          <p>You can only use <strong>one potion per room</strong>. Any other potion in the same room has no effect.</p>
+          <div className="rule-cards">
+            <RuleCard card={rulesCard('6', 'heart')} caption="Potion 6: heals 6 health, up to 20." />
+          </div>
+        </section>
+
+        <section className="rule-section">
+          <h2>Taking a new weapon</h2>
+          <p>You can only have one weapon. When you take a new weapon, your old weapon and all monsters on it go to the discard pile.</p>
+          <div className="rule-cards">
+            <RuleCard card={rulesCard('5', 'diamond')} caption="Old weapon: thrown away" />
+            <RuleCard card={rulesCard('3', 'diamond')} caption="New weapon: yours now" />
+          </div>
+        </section>
+
+        <section className="rule-section">
+          <h2>Skipping a room</h2>
+          <p>Before you pick any card, you can click the <strong>Avoid Room</strong> card.</p>
+          <p>All 4 cards go to the bottom of the deck, and you get a new room of 4 cards.</p>
+          <p>You <strong>cannot skip two rooms in a row</strong>. After you skip one room, you must play the next room.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Winning, losing and score</h2>
+          <p><strong>Win:</strong> clear the whole deck. Your score is your health left. If you finish with 20 health and the last card you played was a potion, add that potion's number as a bonus.</p>
+          <p><strong>Lose:</strong> your health reaches 0. Your score is your health at the end minus the numbers on all monsters still left in the deck.</p>
+        </section>
+
+        <div className="rules-footer">
+          <button type="button" className="btn btn-gilded-inset" onClick={onClose}>Back to game</button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function SeedPopup({ onStart, onCancel }) {
+  const [seed, setSeed] = useState(randomSeed)
+  const valid = /^\d{6}$/.test(seed)
+  useEffect(() => {
+    if (!onCancel) return
+    const onKey = e => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  const submit = e => { e.preventDefault(); if (valid) onStart(seed) }
+  return (
+    <div className="seed-backdrop" onClick={e => { if (onCancel && e.target === e.currentTarget) onCancel() }}>
+      <form className="seed-popup" role="dialog" aria-modal="true" aria-labelledby="seed-title" onSubmit={submit}>
+        <h2 id="seed-title">New game</h2>
+        <label htmlFor="seed-input">Seed (6 digits)</label>
+        <div className="seed-row">
+          <input id="seed-input" className="seed-input" type="text" inputMode="numeric" autoFocus
+            value={seed} maxLength={6} onFocus={e => e.target.select()}
+            onChange={e => setSeed(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <button type="button" className="btn btn-gilded-inset" onClick={() => setSeed(randomSeed())}>Random</button>
+        </div>
+        <p className="seed-help">Same seed deals the same deck. Change the seed to play a different one.</p>
+        <div className="row">
+          <button type="submit" className="btn btn-gilded-inset" disabled={!valid}>Start game</button>
+          {onCancel && <button type="button" className="btn btn-gilded-inset" onClick={onCancel}>Cancel</button>}
+        </div>
+      </form>
+    </div>
+  )
+}
+
+function WeaponFly({ fly, onEnd }) {
+  const [sparks] = useState(() => Array.from({ length: 100 }, () => {
+    const ang = Math.random() * 360
+    const dist = 100 + Math.random() * 210
+    return {
+      tx: Math.cos(ang * Math.PI / 180) * dist, ty: Math.sin(ang * Math.PI / 180) * dist,
+      rot: ang + 90, delay: 0.01 + Math.random() * 0.68, dur: 0.4 + Math.random() * 0.3,
+      size: 6 + Math.random() * 6, len: 24 + Math.random() * 24,
+    }
+  }))
+  return (
+    <div className="weapon-fly-motion" aria-hidden="true"
+      style={{ left: fly.cx - fly.w / 2, top: fly.cy - fly.h / 2, width: fly.w, height: fly.h,
+        '--dx': `${fly.dx}px`, '--dy': `${fly.dy}px`, '--rot': `${WEAPON_SLOT.tilt}deg`, '--scale': fly.scale }}
+      onAnimationEnd={e => { if (e.target === e.currentTarget) onEnd() }}>
+      <div className="weapon-fly-card">
+        <span className="sprite" style={spriteStyle(fly.card)} />
+      </div>
+      {sparks.map((sp, i) => (
+        <span key={i} className="weapon-spark" style={{
+          '--tx': `${sp.tx}px`, '--ty': `${sp.ty}px`, '--rot': `${sp.rot}deg`,
+          width: sp.size, height: sp.len, animationDelay: `${sp.delay}s`, animationDuration: `${sp.dur}s`,
+        }} />
+      ))}
+    </div>
+  )
+}
+
+function HealFx() {
+  const [bubbles] = useState(() => Array.from({ length: 36 }, () => ({
+    left: 2 + Math.random() * 96, size: 16 + Math.random() * 38,
+    delay: Math.random() * 0.5, dur: 0.9 + Math.random() * 0.5,
+    drift: (Math.random() - 0.5) * 100,
+  })))
+  return (
+    <div className="heal-fx" aria-hidden="true">
+      <div className="heal-flash" />
+      <div className="heal-rise" />
+      {bubbles.map((b, i) => (
+        <span key={i} className="heal-bubble" style={{
+          left: `${b.left}%`, width: b.size, height: b.size, '--drift': `${b.drift}px`,
+          animationDelay: `${b.delay}s`, animationDuration: `${b.dur}s`,
+        }} />
+      ))}
+    </div>
+  )
+}
+
 export default function App() {
-  const [s, setS] = useState(newGame)
-  const update = fn => setS(prev => (prev.outcome ? prev : fn(clone(prev))))
+  const [s, setS] = useState(null)
+  const [gameStarted, setGameStarted] = useState(false)
+  const [showRules, setShowRules] = useState(false)
+  const [showSeedPopup, setShowSeedPopup] = useState(false)
+  const [hitKey, setHitKey] = useState(0)
+  const [healKey, setHealKey] = useState(0)
+  const [attack, setAttack] = useState(null)
+  const [weaponFly, setWeaponFly] = useState(null)
+  const [potionFly, setPotionFly] = useState(null)
+  const [deal, setDeal] = useState(null)
+  const [musicOn, setMusicOn] = useState(() => {
+    try { return localStorage.getItem('scoundrel.musicOn') !== '0' } catch { return true }
+  })
+  const [track, setTrack] = useState('')
+  const audioRef = useRef(null)
+
+  // Remember the Music checkbox choice between visits.
+  useEffect(() => {
+    try { localStorage.setItem('scoundrel.musicOn', musicOn ? '1' : '0') } catch {}
+  }, [musicOn])
+
+  // Background music: only starts once a game has been started (Start click),
+  // then follows the Music checkbox. Each new game switches to a random track.
+  useEffect(() => {
+    const audio = audioRef.current
+    if (!audio) return
+    if (musicOn && gameStarted && track) audio.play().catch(() => {})
+    else audio.pause()
+  }, [musicOn, gameStarted, track])
+
+  // Hold dealt cards hidden until the last flying clone has landed.
+  useEffect(() => {
+    if (!deal) return
+    const t = setTimeout(() => setDeal(d => (d && d.key === deal.key ? null : d)), deal.totalMs)
+    return () => clearTimeout(t)
+  }, [deal])
+
+  // Once the new weapon is in its slot, measure it and launch the fly-in.
+  useEffect(() => {
+    if (!weaponFly || weaponFly.ready) return
+    const dest = document.querySelector('.weapon-zone .weapon-display > .card-slot > .card')
+    if (!dest) { setWeaponFly(null); return }
+    const dr = dest.getBoundingClientRect()
+    setWeaponFly(f => (f && f.key === weaponFly.key ? {
+      ...f, ready: true,
+      dx: dr.left + dr.width / 2 - f.cx, dy: dr.top + dr.height / 2 - f.cy,
+      scale: (dest.offsetWidth || f.w) / f.w,
+    } : f))
+  }, [weaponFly])
+
+  const startGame = seed => {
+    const choices = MUSIC_TRACKS.filter(t => t !== track)
+    const nextTrack = choices[Math.floor(Math.random() * choices.length)] || MUSIC_TRACKS[0]
+    setDeal(null); setWeaponFly(null); setPotionFly(null); setAttack(null)
+    setS(newGame(seed)); setShowSeedPopup(false); setGameStarted(true); setTrack(nextTrack)
+  }
+
+  const update = fn => {
+    if (s.outcome) return
+    const next = fn(clone(s))
+    const played = s.room.find(c => !next.room.some(r => r.id === c.id))
+    if (next.hp > s.hp) {
+      setHealKey(k => k + 1)
+      if (played?.type === 'potion') {
+        const el = document.querySelector(`.room .card-slot[data-card-id="${played.id}"] .card`)
+        const bar = document.querySelector('.hp-bar')
+        if (el && bar) {
+          const r = el.getBoundingClientRect(), br = bar.getBoundingClientRect()
+          setPotionFly({
+            key: Date.now(), card: played,
+            cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+            w: el.offsetWidth, h: el.offsetHeight,
+            dx: br.left + br.width / 2 - (r.left + r.width / 2),
+            dy: br.top + br.height / 2 - (r.top + r.height / 2),
+          })
+        }
+      }
+    }
+    if (played?.type === 'weapon') {
+      const el = document.querySelector(`.room .card-slot[data-card-id="${played.id}"] .card`)
+      if (el) {
+        const r = el.getBoundingClientRect()
+        setWeaponFly({
+          key: Date.now(), card: played, ready: false,
+          cx: r.left + r.width / 2, cy: r.top + r.height / 2,
+          w: el.offsetWidth, h: el.offsetHeight,
+        })
+      }
+    }
+    if (next.hp < s.hp && s.hp - next.hp > 0) {
+      setHitKey(k => k + 1)
+      if (played?.type === 'monster') {
+        const el = document.querySelector(`.room .card-slot[data-card-id="${played.id}"] .card`)
+        if (el) {
+          const r = el.getBoundingClientRect()
+          setAttack({
+            card: played, key: Date.now(), x: r.left, y: r.top, w: r.width, h: r.height,
+            dx: window.innerWidth / 2 - (r.left + r.width / 2), dy: window.innerHeight - 42 - r.top - r.height,
+          })
+        }
+      }
+    }
+
+    // Newly dealt cards (refill or Avoid Room) fly out of the deck one by one.
+    // Cards carried over from the previous room are not in this list, so they stay put.
+    const newCards = next.room.filter(c => !s.room.some(r => r.id === c.id))
+    if (newCards.length) {
+      const tableEl = document.querySelector('.table-wrap')
+      const deckEl = document.querySelector('.card.back[aria-label="Deck face down"]')
+      if (tableEl && deckEl) {
+        const tr = tableEl.getBoundingClientRect()
+        const dr = deckEl.getBoundingClientRect()
+        const w = deckEl.offsetWidth, h = deckEl.offsetHeight
+        const deckCx = dr.left + dr.width / 2, deckCy = dr.top + dr.height / 2
+        const items = newCards
+          .map(card => ({ card, slot: next.room.indexOf(card) }))
+          .sort((a, b) => a.slot - b.slot)
+          .map(({ card, slot }, order) => {
+            const destCx = tr.left + ROOM_SLOTS.x[slot] * tr.width
+            const destCy = tr.top + ROOM_SLOTS.y * tr.height
+            return {
+              card, x: deckCx - w / 2, y: deckCy - h / 2, w, h,
+              dx: destCx - deckCx, dy: destCy - deckCy,
+              rot: ROOM_SLOTS.tilt[slot], delay: order * 0.12,
+            }
+          })
+        setDeal({
+          key: Date.now(), ids: newCards.map(c => c.id), items,
+          totalMs: (items.length - 1) * 120 + 640, radius: tr.width * 0.011,
+        })
+      }
+    }
+    setS(next)
+  }
+  // Before the first Start: undealt, just the new-game screen (no Cancel).
+  if (!s) {
+    return (
+      <main className="app stage start-stage">
+        <header><h1>Scoundrel</h1></header>
+        <audio ref={audioRef} src={track || undefined} loop preload="auto" />
+        <SeedPopup onStart={startGame} />
+      </main>
+    )
+  }
+
   const pending = s.room.find(c => c.id === s.pendingMonsterId) || null
-  const canFlee = !s.outcome && s.resolvedThisTurn === 0 && s.room.length === 4 && !s.fledLastRoom && s.deck.length > 0 && !pending
+  const canFlee = !s.outcome && !deal && s.resolvedThisTurn === 0 && s.room.length === 4 && !s.fledLastRoom && s.deck.length > 0 && !pending
   const finalStretch = s.deck.length === 0 && !s.outcome
 
   return (
@@ -235,12 +610,24 @@ export default function App() {
         <h1>Scoundrel</h1>
         <div className="hp-wrap" aria-label={`Health ${Math.max(0, s.hp)} of 20`}>
           <span>❤️ {Math.max(0, s.hp)} / 20 health</span>
-          <div className="hp-bar"><div style={{ width: `${Math.max(0, Math.min(20, s.hp)) * 5}%` }} /></div>
+          <div className="hp-bar-wrap">
+            <div className="hp-bar">
+              <div className="hb-vial-fill" style={{ '--hp': `${Math.max(0, Math.min(20, s.hp)) * 5}%`, width: `${Math.max(0, Math.min(20, s.hp)) * 5}%` }}>
+                <div className="hb-vial-crest" />
+              </div>
+              {healKey > 0 && <span key={healKey} className="hp-flash" />}
+            </div>
+            {healKey > 0 && <span key={`ring-${healKey}`} className="hp-pulse-ring" />}
+          </div>
           <span>Deck: {s.deck.length} cards</span>
           <span>Discard: {s.discard.length}</span>
+          <span>Seed: {s.seed}</span>
         </div>
-        <button className="btn" onClick={() => setS(newGame())}>New game</button>
+        <div className="header-actions">
+          <button className="btn btn-gilded-inset" onClick={() => setShowSeedPopup(true)}>New game</button>
+        </div>
       </header>
+      <audio ref={audioRef} src={track || undefined} loop preload="auto" />
 
       <section className="next-choice" role="status" aria-live="polite">
         <strong>{nextChoice(s, pending, canFlee).title}</strong>
@@ -252,14 +639,17 @@ export default function App() {
       <section className="room-zone">
 
         <div className="room">
-          {s.room.map((card, i) => (
-            <div className="card-slot room-slot" key={card.id} style={roomSlotStyle(i)}>
-              <CardView card={card} selected={pending?.id === card.id}
-                disabled={!!s.outcome || !!pending}
-                onClick={() => update(st => takeCard(st, card.id, undefined))} />
-              <p className="meaning">{cardMeaning(s, card)}</p>
-            </div>
-          ))}
+          {s.room.map((card, i) => {
+            const dealing = !!deal && deal.ids.includes(card.id)
+            return (
+              <div className={`card-slot room-slot${dealing ? ' dealing' : ''}`} key={card.id} data-card-id={card.id} style={roomSlotStyle(i)}>
+                <CardView card={card} selected={pending?.id === card.id}
+                  disabled={!!s.outcome || !!pending || !!deal}
+                  onClick={() => update(st => takeCard(st, card.id, undefined))} />
+                <p className="meaning">{cardMeaning(s, card)}</p>
+              </div>
+            )
+          })}
           {s.room.length === 0 && !s.outcome && <p>No cards in room.</p>}
         </div>
 
@@ -270,30 +660,30 @@ export default function App() {
               ? `Your ${s.weapon.card.rank}♦ weapon can beat this monster. After this kill, the weapon can only beat monsters of ${pending.value} or less.`
               : `Your ${s.weapon.card.rank}♦ weapon can only beat monsters of ${s.weapon.limit} or less (its last kill). This monster is ${pending.value}, so it is too strong for the weapon. The weapon stays ready for weaker monsters.`}</p>
             <div className="row">
-              <button className="btn primary combat-btn" disabled={!canUseWeaponOn(s, pending)}
+              <button className="btn btn-gilded-inset combat-btn" disabled={!canUseWeaponOn(s, pending)}
                 onClick={() => update(st => takeCard(st, pending.id, true))}>
                 <span className="btn-line">{canUseWeaponOn(s, pending) ? `Use your ${s.weapon.card.rank}♦ weapon` : "🔒 Weapon can't be used"}</span>
                 <span className="btn-line btn-sub">{canUseWeaponOn(s, pending) ? `Take ${Math.max(0, pending.value - s.weapon.card.value)} damage` : `Monster ${pending.value} > your limit ${s.weapon.limit}`}</span>
               </button>
-              <button className="btn combat-btn" onClick={() => update(st => takeCard(st, pending.id, false))}>
+              <button className="btn btn-gilded-inset combat-btn" onClick={() => update(st => takeCard(st, pending.id, false))}>
                 <span className="btn-line">Use your fists</span>
                 <span className="btn-line btn-sub">Take {pending.value} damage</span>
               </button>
-              <button className="btn" onClick={() => setS(prev => ({ ...prev, pendingMonsterId: null }))}>Cancel</button>
+              <button className="btn btn-gilded-inset" onClick={() => setS(prev => ({ ...prev, pendingMonsterId: null }))}>Cancel</button>
             </div>
           </section>
         )}
       </section>
 
       <section className="bottom-zone">
-        <div className="weapon-zone" style={slotStyle(WEAPON_SLOT)}>
+        <div className={`weapon-zone${weaponFly ? ' weapon-flying' : ''}`} style={slotStyle(WEAPON_SLOT)}>
           <h2 className="zone-label">Your weapon</h2>
           {s.weapon ? (
             <div className="weapon-display">
               <div className="card-slot">
                 <CardView card={s.weapon.card} disabled />
-                <p className="meaning">Weapon {s.weapon.card.value}: monsters do {s.weapon.card.value} less damage to you.
-                  {s.weapon.limit === null ? ' It can beat any monster.' : ` It can only beat monsters of ${s.weapon.limit} or less. Its last kill was ${s.weapon.limit}.`}</p>
+                <p className="meaning">Reduces damage by {s.weapon.card.value}.
+                  {s.weapon.limit === null ? ' It can beat any monster.' : ` It can only beat monsters of ${s.weapon.limit} or less.`}</p>
               </div>
               <div className="stack">
                 {s.weapon.stack.map((m, i) => (
@@ -302,7 +692,6 @@ export default function App() {
                     <p className="meaning">{i === s.weapon.stack.length - 1 ? `Last kill: ${m.value}` : `Slain: ${m.value}`}</p>
                   </div>
                 ))}
-                {s.weapon.stack.length === 0 && <p className="meaning">You have not killed a monster with this weapon yet.</p>}
               </div>
             </div>
           ) : <p className="meaning">No weapon yet. <span>Click a monster to fight it with your fists.</span></p>}
@@ -311,12 +700,10 @@ export default function App() {
         <div className="pile-panel" style={slotStyle(DECK_SLOT)}>
           <h2 className="zone-label">Deck</h2>
           <div className="card back" aria-label="Deck face down"><span>🂠<br />{s.deck.length}</span></div>
-          <p className="meaning">Deck: {s.deck.length} cards left.</p>
         </div>
         <div className="pile-panel" style={slotStyle(DISCARD_SLOT)}>
           <h2 className="zone-label">Discard</h2>
-          <div className="card back discard-back" aria-label="Discard pile"><span>Discard<br />{s.discard.length}</span></div>
-          <p className="meaning">Discard pile: {s.discard.length} cards. Used cards stay here.</p>
+          <div className="card back discard-back" aria-label="Discarded pile"><span>Discarded<br />{s.discard.length}</span></div>
         </div>
         <button type="button" className="card avoid-card" style={slotStyle(AVOID_SLOT)} disabled={!canFlee}
           onClick={() => update(fleeRoom)}
@@ -331,15 +718,56 @@ export default function App() {
           <section className="gameover">
             <h2>{s.outcome === 'win' ? '🏆 You won!' : '💀 You died'}</h2>
             <p><strong>Score: {s.score}</strong> ({s.scoreBreakdown})</p>
-            <button className="btn primary" onClick={() => setS(newGame())}>Play again</button>
+            <button className="btn btn-gilded-inset" onClick={() => setShowSeedPopup(true)}>Play again</button>
           </section>
         )}
       </div>
-      <aside className="log-zone">
-        <h2>Recent events</h2>
-        <ul>{s.log.slice(0, 3).map((l, i) => <li key={i}>{l}</li>)}</ul>
-        <p className="legend">♣♠ Monsters hurt you · ♦ Weapons reduce damage · ♥ Potions heal you (1 per room) · Pick 3 of 4 cards · You cannot skip two rooms in a row</p>
-      </aside>
+      <div className="rules-zone">
+        <label className="music-toggle">
+          <input type="checkbox" checked={musicOn} onChange={e => setMusicOn(e.target.checked)} />
+          <span>Music</span>
+        </label>
+        <button type="button" className="btn btn-gilded-inset rules-btn" onClick={() => setShowRules(true)}>Rules</button>
+      </div>
+
+      {hitKey > 0 && <div key={hitKey} className="damage-vignette" aria-hidden="true" />}
+      {healKey > 0 && <HealFx key={healKey} />}
+      {attack && (
+        <div key={attack.key} className="attack-card" aria-hidden="true"
+          style={{ left: attack.x, top: attack.y, width: attack.w, height: attack.h, '--dx': `${attack.dx}px`, '--dy': `${attack.dy}px` }}
+          onAnimationEnd={e => { if (e.target === e.currentTarget) setAttack(a => (a && a.key === attack.key ? null : a)) }}>
+          <div className="attack-card-inner">
+            <span className="sprite" style={spriteStyle(attack.card)} />
+          </div>
+        </div>
+      )}
+      {deal && deal.items.map(it => (
+        <div key={it.card.id} className="deal-card" aria-hidden="true"
+          style={{ left: it.x, top: it.y, width: it.w, height: it.h, borderRadius: deal.radius,
+            '--dx': `${it.dx}px`, '--dy': `${it.dy}px`, '--rot': `${it.rot}deg`,
+            '--startRot': `${DECK_SLOT.tilt}deg`, '--delay': `${it.delay}s` }}>
+          <span className="sprite" style={spriteStyle(it.card)} />
+        </div>
+      ))}
+      {potionFly && (
+        <div key={potionFly.key} className="potion-fly" aria-hidden="true"
+          style={{ left: potionFly.cx - potionFly.w / 2, top: potionFly.cy - potionFly.h / 2,
+            width: potionFly.w, height: potionFly.h,
+            '--dx': `${potionFly.dx}px`, '--dy': `${potionFly.dy}px` }}
+          onAnimationEnd={() => setPotionFly(p => (p && p.key === potionFly.key ? null : p))}>
+          <span className="sprite" style={spriteStyle(potionFly.card)} />
+        </div>
+      )}
+      {weaponFly?.ready && (
+        <WeaponFly key={weaponFly.key} fly={weaponFly}
+          onEnd={() => setWeaponFly(f => (f && f.key === weaponFly.key ? null : f))} />
+      )}
+      {showRules && <RulesPage onClose={() => setShowRules(false)} />}
+      {showSeedPopup && (
+        <SeedPopup
+          onCancel={() => setShowSeedPopup(false)}
+          onStart={startGame} />
+      )}
     </main>
   )
 }

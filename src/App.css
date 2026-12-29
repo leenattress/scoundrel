@@ -1,0 +1,135 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: 'Old Standard TT', Georgia, 'Times New Roman', serif; color: #fff; background: #0b0e13; overflow-x: auto; }
+h1, h2, h3 { font-family: 'Metal Mania', 'Old Standard TT', Georgia, serif; letter-spacing: .04em; font-weight: 400; }
+
+/* Stage = room floor filling the screen. The table is a separate element
+   (.table-wrap) sized here - cards inside scale with the TABLE (cqw), not
+   the room or viewport. Adjust --table-width to resize/reposition it all. */
+.stage {
+  --table-width: min(94vw, calc((100dvh - 285px) * 1.3333), 1240px);
+  position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center;
+  gap: 8px; padding: 12px 12px 16px;
+  background: url('/room.jpeg') center / cover no-repeat fixed;
+  text-shadow: 0 1px 2px #000, 0 0 6px rgba(0,0,0,1), 0 2px 10px rgba(0,0,0,.95), 0 0 18px rgba(0,0,0,.85);
+}
+.stage h2, .stage h3 { margin: 0; }
+.zone-label { font-size: 1.5cqw; margin-bottom: .4cqw; text-align: center; white-space: nowrap; }
+
+/* Header + next choice on the stone floor, above the table */
+header { width: min(1180px, 96vw); display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; }
+header h1 { margin: 0; font-size: clamp(24px, 3.4vw, 38px); }
+.hp-wrap { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; font-weight: 700; font-size: clamp(13px, 1.5vw, 18px); }
+.hp-bar { width: 180px; height: 14px; background: rgba(0,0,0,.55); border: 1px solid #d6d3cd; border-radius: 7px; overflow: hidden; }
+.hp-bar > div { height: 100%; background: #e11d48; transition: width .3s; }
+.btn { padding: 8px 14px; font-size: 15px; font-family: inherit; border-radius: 8px; border: 1px solid #475569; background: rgba(255,255,255,.94); color: #111; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; text-shadow: none; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: #f59e0b; border-color: #92400e; }
+.btn:not(:disabled):hover { filter: brightness(1.08); }
+.next-choice { width: min(1180px, 96vw); text-align: center; display: flex; flex-direction: column; gap: 2px; color: #fbbf24; }
+.next-choice strong { font-size: clamp(18px, 2.2vw, 26px); }
+.next-choice span { font-size: clamp(12px, 1.35vw, 16px); color: #fff; }
+
+/* ─── Table element: sized by --table-width, container for card sizing ─── */
+.table-wrap {
+  container-type: inline-size; position: relative; flex: none;
+  width: max(680px, var(--table-width)); aspect-ratio: 1152 / 864;
+  filter: drop-shadow(0 18px 28px rgba(0,0,0,.55));
+}
+.table-img { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; user-select: none; }
+.room-zone, .bottom-zone { position: absolute; inset: 0; pointer-events: none; }
+.room-zone .card, .room-zone .btn, .bottom-zone .card, .bottom-zone .btn { pointer-events: auto; }
+.zone-head { position: absolute; left: 50%; top: 6.5%; transform: translateX(-50%); z-index: 5; }
+
+/* Cards on the table: widths in cqw of the TABLE, positions from tableConfig */
+.room { position: absolute; inset: 0; }
+.card-slot { position: absolute; width: 14.4cqw; display: flex; flex-direction: column; align-items: center; gap: .7cqw; }
+.meaning { font-size: 1.35cqw; line-height: 1.3; text-align: center; margin: 0; color: #fff; width: 100%; }
+.card { position: relative; width: 14.4cqw; height: auto; aspect-ratio: 150 / 210; background: #fff; border-radius: 1.1cqw; overflow: hidden; border: 2px solid #9ca3af;
+  box-shadow: 0 .35cqw .8cqw rgba(0,0,0,.4); cursor: pointer; padding: 0; font-family: Georgia, 'Times New Roman', serif; flex: none; }
+.sprite { position: absolute; inset: 0; background-image: url('/cards.jpeg'); background-repeat: no-repeat; background-size: 1300% 400%; }
+.card.small { width: 6.5cqw; border-radius: .7cqw; }
+.card:disabled { cursor: default; }
+.card:not(:disabled):hover { transform: translateY(-.6cqw); }
+.card { transition: transform .15s; }
+.card.selected { outline: .35cqw solid #f59e0b; outline-offset: .2cqw; }
+.card.red { color: #dc2626; } .card.black { color: #111827; }
+.corner { position: absolute; display: flex; flex-direction: column; align-items: center; line-height: 1; font-weight: 700; }
+.corner b { font-size: 1.85cqw; } .corner i { font-style: normal; font-size: 1.45cqw; }
+.card.small .corner b { font-size: 1.05cqw; } .card.small .corner i { font-size: .85cqw; }
+.corner.tl { top: 3%; left: 7%; } .corner.br { bottom: 3%; right: 7%; transform: rotate(180deg); }
+.pip-area { position: absolute; inset: 15% 10% 11%; display: flex; align-items: center; justify-content: center; }
+.card-art { width: 100%; height: 100%; max-width: none; }
+.card.small .pip-area { inset: 18% 12% 14%; }
+.card.back { display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(45deg, #1d4ed8 0 10px, #172554 10px 20px); color: #fff; border-color: #93c5fd; cursor: default; font-family: inherit; font-weight: 700; text-align: center; font-size: 1.6cqw; text-shadow: none; }
+.card.back.discard-back { background: repeating-linear-gradient(45deg, #57534e 0 10px, #292524 10px 20px); border-color: #a8a29e; }
+
+/* Combat choice mid-table, no panel */
+.combat-choice { position: absolute; left: 50%; top: 51%; transform: translateX(-50%); width: 62%; text-align: center; z-index: 6; background: rgba(3,5,9,.84); border: 2px solid rgba(245,158,11,.65); border-radius: 1.2cqw; padding: 1.1cqw 1.6cqw 1.3cqw; box-shadow: 0 1cqw 2.4cqw rgba(0,0,0,.55); backdrop-filter: blur(2px); }
+.combat-choice h3 { font-size: 1.85cqw; color: #fbbf24; }
+.combat-choice .meaning { margin: .5cqw auto .9cqw; font-size: 1.25cqw; }
+.row { display: flex; gap: 1cqw; flex-wrap: wrap; justify-content: center; }
+.btn-line { display: block; }
+.btn-sub { font-size: .88em; }
+.combat-choice .btn { font-size: 1.45cqw; line-height: 1.4; padding: .7cqw 1.3cqw; }
+
+/* Weapon / deck / discard: centred on their tableConfig slots */
+.weapon-zone, .pile-panel { position: absolute; display: flex; flex-direction: column; align-items: center; gap: .7cqw; width: 14.4cqw; }
+.weapon-display { display: contents; }
+.weapon-display .card-slot { position: static; transform: none !important; }
+/* Slain monsters physically stack on the weapon card, fanned up-right */
+.stack { position: absolute; left: 52%; top: 3%; display: flex; gap: .4cqw; z-index: 3; }
+.room .card-slot { z-index: 4; }
+.room .meaning { background: rgba(3,5,9,.72); border-radius: .6cqw; padding: .45cqw .6cqw; }
+.weapon-zone { z-index: 2; }
+.stack .card-slot { position: static; transform: none !important; width: 6.5cqw; margin-left: -4.9cqw; }
+.stack .card-slot:first-child { margin-left: 0; }
+.stack .card-slot:nth-child(1) { transform: rotate(9deg) !important; }
+.stack .card-slot:nth-child(2) { transform: rotate(16deg) translateY(.6cqw) !important; }
+.stack .card-slot:nth-child(3) { transform: rotate(23deg) translateY(1.2cqw) !important; }
+.stack .meaning { font-size: 1.18cqw; font-weight: 700; background: rgba(3,5,9,.78); border-radius: .6cqw; padding: .45cqw .5cqw; }
+.pile-panel .card { width: 14.4cqw; }
+.avoid-card { position: absolute; width: 14.4cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .8cqw; padding: 1cqw; text-align: center;
+  background: repeating-linear-gradient(45deg, #78350f 0 10px, #451a03 10px 20px); color: #fde68a; border-color: #f59e0b; z-index: 4; }
+.avoid-card:disabled { opacity: .45; cursor: not-allowed; }
+.avoid-card:not(:disabled):hover { transform: translateY(-.6cqw); }
+.avoid-title { font-family: 'Metal Mania', serif; font-size: 2cqw; line-height: 1.15; }
+.avoid-sub { font-family: 'Old Standard TT', Georgia, serif; font-size: 1.05cqw; line-height: 1.3; color: #fff; }
+
+/* Game over over the table centre */
+.gameover { position: absolute; left: 50%; top: 54%; transform: translate(-50%,-50%); text-align: center; z-index: 7; width: 62%; background: rgba(3,5,9,.84); border: 2px solid rgba(245,158,11,.65); border-radius: 1.2cqw; padding: 1.4cqw 2cqw 1.8cqw; box-shadow: 0 1cqw 2.4cqw rgba(0,0,0,.55); backdrop-filter: blur(2px); }
+.gameover h2 { font-size: clamp(24px, 3vw, 40px); margin-bottom: 8px; }
+.gameover p { font-size: clamp(15px, 1.8vw, 22px); margin: 4px 0 14px; }
+.gameover .btn { font-size: 1.45cqw; padding: .7cqw 1.3cqw; }
+
+/* Log on the stone floor below the table */
+.log-zone { width: min(1180px, 96vw); text-align: center; font-size: clamp(12px, 1.3vw, 15px); }
+.log-zone h2 { font-size: clamp(14px, 1.6vw, 19px); }
+.log-zone ul { list-style: none; margin: 3px 0; padding: 0; }
+.log-zone li { margin: 1px 0; }
+.legend { opacity: .9; font-size: clamp(11px, 1.2vw, 14px); margin: 3px 0 0; }
+
+/* Wide browser: ALL text in a left floor column (header, next-choice, log),
+   table maximised in the remaining right space. Narrow: stacked as before. */
+@media (min-width: 1250px) {
+  .stage {
+    display: grid; height: 100dvh; padding: 24px 18px 24px 34px;
+    grid-template-columns: 262px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "left table" "righttop table" "rightbottom table";
+    column-gap: 10px; align-items: start;
+  }
+  header { grid-area: left; width: auto; flex-direction: column; align-items: flex-start; gap: 18px; padding: 10px 0 0 12px; }
+  .hp-wrap { flex-direction: column; align-items: flex-start; gap: 16px; }
+  .hp-bar { width: 210px; }
+  .next-choice { grid-area: righttop; width: auto; text-align: left; gap: 7px; margin-top: 14px; padding-left: 12px; }
+  .log-zone { grid-area: rightbottom; width: auto; text-align: left; align-self: end; padding: 0 0 10px 12px; line-height: 1.55; }
+  .log-zone li { margin: 5px 0; }
+  .table-wrap { grid-area: table; justify-self: start; align-self: center; min-width: 0; width: min(100%, calc((100dvh - 8px) * 1.48)); }
+  /* Dark gradient bleeding off the left edge, fading out under the table */
+  .stage::before {
+    content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 38%; z-index: 0;
+    background: linear-gradient(90deg, rgba(3,5,9,.85) 0%, rgba(3,5,9,.55) 45%, rgba(3,5,9,0) 100%);
+    pointer-events: none;
+  }
+  header, .next-choice, .log-zone { position: relative; z-index: 1; }
+}

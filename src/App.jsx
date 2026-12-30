@@ -69,6 +69,7 @@ function createDeck(seed) {
 function newGame(seed = randomSeed()) {
   const deck = createDeck(seed)
   const room = deck.splice(0, 4)
+  room.forEach((c, i) => { c.slot = i })
   return {
     hp: 20, seed, deck, room, weapon: null, discard: [],
     resolvedThisTurn: 0, potionUsedThisTurn: false, fledLastRoom: false,
@@ -109,7 +110,14 @@ function afterResolve(s) {
     s.fledLastRoom = false
     s.potionUsedThisTurn = false
     s.resolvedThisTurn = 0
-    while (s.room.length < 4 && s.deck.length > 0) s.room.push(s.deck.shift())
+    // Fill the empty slots only, so carried cards stay in their original place.
+    const used = new Set(s.room.map(c => c.slot))
+    for (let i = 0; i < 4 && s.deck.length > 0; i++) {
+      if (used.has(i)) continue
+      const c = s.deck.shift()
+      c.slot = i
+      s.room.push(c)
+    }
     say(s, 'Room done. One card stays for the next room.')
   }
 }
@@ -171,6 +179,7 @@ function fleeRoom(s) {
   if (s.resolvedThisTurn > 0 || s.room.length !== 4 || s.fledLastRoom || s.deck.length === 0) return s
   s.deck.push(...s.room)
   s.room = s.deck.splice(0, 4)
+  s.room.forEach((c, i) => { c.slot = i })
   s.fledLastRoom = true
   s.potionUsedThisTurn = false
   say(s, 'Room skipped. Its 4 cards went to the bottom of the deck.')
@@ -241,7 +250,40 @@ function nextChoice(s, pending, canFlee) {
   return { title: `👉 Pick another card (${s.resolvedThisTurn} of 3 taken)`, detail: 'Click another monster, weapon, or potion. The last card left stays for the next room.' }
 }
 
-// Shown card in the Rules page: real sprite, real rank/suit.
+// Short room captions for the narrow mobile card grid (keeps them to 2 lines).
+function mobileCardMeaning(s, card) {
+  if (card.type === 'potion') {
+    if (s.potionUsedThisTurn) return 'No effect - already healed this room.'
+    const heal = Math.min(card.value, 20 - s.hp)
+    if (s.hp >= 20) return 'Has no effect.'
+    return `Heal ${heal} health (${s.hp} to ${s.hp + heal}). 1 per room.`
+  }
+  return cardMeaning(s, card)
+}
+
+// Shorter, easier-to-read prompt for the compact mobile helper bar.
+function mobileChoice(s, pending, canFlee) {
+  if (s.outcome === 'win') return { title: '🏆 You won!', detail: 'Tap Play again for a new game.' }
+  if (s.outcome === 'lose') return { title: '💀 You died', detail: 'Tap Play again for a new game.' }
+  if (pending) {
+    const sym = SUITS[pending.suit].symbol
+    if (canUseWeaponOn(s, pending)) {
+      const dmg = Math.max(0, pending.value - s.weapon.card.value)
+      return { title: `⚔️ Fight ${pending.rank}${sym} (${pending.value})`, detail: `Weapon: take ${dmg} damage. Fists: take ${pending.value} damage.` }
+    }
+    return { title: `⚔️ Fight ${pending.rank}${sym} (${pending.value})`, detail: `Weapon limit is ${s.weapon.limit}, so use your fists (take ${pending.value}) or Cancel.` }
+  }
+  if (s.room.length === 0) return { title: 'Pick a card', detail: 'No cards in the room. A new room is being dealt.' }
+  if (s.deck.length === 0) return { title: '👉 Pick a remaining card', detail: 'The deck is empty. Play the cards that are left.' }
+  if (s.resolvedThisTurn === 0) {
+    if (s.fledLastRoom) return { title: '👉 Pick a card', detail: 'You cannot skip two rooms in a row.' }
+    if (canFlee) return { title: '👉 Pick a card, or skip the room', detail: 'Tap a monster, weapon, or potion. Or tap Avoid Room.' }
+    return { title: '👉 Pick a card', detail: 'Tap a monster, weapon, or potion.' }
+  }
+  return { title: `👉 Pick another card (${s.resolvedThisTurn} of 3)`, detail: 'The last card stays for the next room.' }
+}
+
+// Shown card in the Rules page: real rank/suit sprite.
 function rulesCard(rank, suit) {
   return { id: `rules-${rank}-${suit}`, rank, suit, value: cardValue(rank), type: SUITS[suit].type }
 }
@@ -454,7 +496,20 @@ function HealFx() {
   )
 }
 
+function useIsMobile() {
+  const query = '(max-width: 760px), (max-width: 900px) and (orientation: portrait)'
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const onChange = () => setMatches(mq.matches)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  return matches
+}
+
 export default function App() {
+  const isMobile = useIsMobile()
   const [s, setS] = useState(null)
   const [gameStarted, setGameStarted] = useState(false)
   const [showRules, setShowRules] = useState(false)
@@ -588,7 +643,7 @@ export default function App() {
 
     // Newly dealt cards (refill or Avoid Room) fly out of the deck one by one.
     // Cards carried over from the previous room are not in this list, so they stay put.
-    const newCards = next.room.filter(c => !s.room.some(r => r.id === c.id))
+    const newCards = next.room.filter(c => !s.room.some(r => r.id === c.id)).sort((a, b) => a.slot - b.slot)
     if (newCards.length) {
       setDeal({
         key: Date.now(), ids: newCards.map(c => c.id), cards: newCards,
@@ -611,6 +666,193 @@ export default function App() {
   const pending = s.room.find(c => c.id === s.pendingMonsterId) || null
   const canFlee = !s.outcome && !deal && s.resolvedThisTurn === 0 && s.room.length === 4 && !s.fledLastRoom && s.deck.length > 0 && !pending
   const finalStretch = s.deck.length === 0 && !s.outcome
+
+  const fxOverlays = (
+    <>
+      {hitKey > 0 && <div key={hitKey} className="damage-vignette" aria-hidden="true" />}
+      {healKey > 0 && <HealFx key={healKey} />}
+      {attack && (
+        <div key={attack.key} className="attack-card" aria-hidden="true"
+          style={{ left: attack.x, top: attack.y, width: attack.w, height: attack.h, '--dx': `${attack.dx}px`, '--dy': `${attack.dy}px` }}
+          onAnimationEnd={e => { if (e.target === e.currentTarget) setAttack(a => (a && a.key === attack.key ? null : a)) }}>
+          <div className="attack-card-inner">
+            <span className="sprite" style={spriteStyle(attack.card)} />
+          </div>
+        </div>
+      )}
+      {deal && deal.items.map(it => (
+        <div key={it.card.id} className="deal-card" aria-hidden="true"
+          style={{ left: it.x, top: it.y, width: it.w, height: it.h, borderRadius: it.radius,
+            '--dx': `${it.dx}px`, '--dy': `${it.dy}px`, '--rot': `${it.rot}deg`,
+            '--startRot': `${DECK_SLOT.tilt}deg`, '--delay': `${it.delay}s` }}>
+          <span className="sprite" style={spriteStyle(it.card)} />
+        </div>
+      ))}
+      {potionFly && (
+        <div key={potionFly.key} className="potion-fly" aria-hidden="true"
+          style={{ left: potionFly.cx - potionFly.w / 2, top: potionFly.cy - potionFly.h / 2,
+            width: potionFly.w, height: potionFly.h,
+            '--dx': `${potionFly.dx}px`, '--dy': `${potionFly.dy}px` }}
+          onAnimationEnd={() => setPotionFly(p => (p && p.key === potionFly.key ? null : p))}>
+          <span className="sprite" style={spriteStyle(potionFly.card)} />
+        </div>
+      )}
+      {weaponFly?.ready && (
+        <WeaponFly key={weaponFly.key} fly={weaponFly}
+          onEnd={() => setWeaponFly(f => (f && f.key === weaponFly.key ? null : f))} />
+      )}
+    </>
+  )
+
+  const hpPct = Math.max(0, Math.min(20, s.hp)) * 5
+  const choice = isMobile ? mobileChoice(s, pending, canFlee) : nextChoice(s, pending, canFlee)
+
+  if (isMobile) {
+    return (
+      <main className="app stage mobile-stage">
+        <div className="m-shell">
+          <header className="m-header">
+            <h1>Scoundrel</h1>
+            <div className="m-controls">
+              <button type="button" className="btn btn-gilded-inset m-btn" onClick={() => setShowRules(true)}>Rules</button>
+              <button type="button" className="btn btn-gilded-inset m-btn" onClick={() => setShowSeedPopup(true)}>New game</button>
+              <label className="music-toggle m-mute">
+                <input type="checkbox" checked={!musicOn} onChange={e => setMusicOn(!e.target.checked)} />
+                <span>Mute</span>
+              </label>
+            </div>
+          </header>
+          <audio ref={audioRef} src={track || undefined} loop preload="auto" />
+
+          <section className="m-equip" aria-label="Your weapon and slain monsters">
+            <h2 className="m-equip-label">
+              {s.weapon
+                ? (s.weapon.limit === null ? 'Your weapon - can beat any monster' : `Your weapon - can only beat monsters of ${s.weapon.limit} or less`)
+                : 'Your weapon'}
+            </h2>
+            <div className="m-equip-rail">
+              <div className={`weapon-zone${weaponFly ? ' weapon-flying' : ''}`}>
+                {s.weapon ? (
+                  <div className="weapon-display">
+                    <div className="card-slot m-weapon-slot">
+                      <CardView card={s.weapon.card} disabled />
+                      <p className="meaning">Reduces damage by {s.weapon.card.value}.</p>
+                    </div>
+                    <div className="stack">
+                      {s.weapon.stack.map((m, i) => (
+                        <div className="card-slot" key={m.id}>
+                          <CardView card={m} small disabled />
+                          <p className="meaning">{i === s.weapon.stack.length - 1 ? `Last kill: ${m.value}` : `Slain: ${m.value}`}</p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="m-empty-weapon">
+                    <div className="m-empty-card">No<br />weapon</div>
+                    <p className="meaning">Tap a monster to fight with your fists.</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="next-choice m-helper" role="status" aria-live="polite">
+            <strong>{choice.title}</strong>
+            <span>{choice.detail}</span>
+          </section>
+
+          <section className="m-thumb" aria-label="Current room">
+            <div className="room-zone m-room-zone">
+              <div className="room m-room">
+                {s.room.map((card, i) => {
+                  const dealing = !!deal && deal.ids.includes(card.id)
+                  const slot = card.slot ?? i
+                  const tilt = [-1, 1, .6, -.6][slot] || 0
+                  return (
+                    <div className={`card-slot room-slot m-room-slot${dealing ? ' dealing' : ''}`} key={card.id} data-card-id={card.id}
+                      style={{ gridColumn: (slot % 2) + 1, gridRow: Math.floor(slot / 2) + 1, '--tilt': `${tilt}deg` }}>
+                      <CardView card={card} selected={pending?.id === card.id}
+                        disabled={!!s.outcome || !!pending || !!deal}
+                        onClick={() => update(st => takeCard(st, card.id, undefined))} />
+                      <p className="meaning">{mobileCardMeaning(s, card)}</p>
+                    </div>
+                  )
+                })}
+                {s.room.length === 0 && !s.outcome && <p>No cards in room.</p>}
+              </div>
+
+              {pending && (
+                <section className="combat-choice m-combat">
+                  <h3>Fight {pending.rank}{SUITS[pending.suit].symbol} - {TYPE_LABEL[pending.type]} ({pending.value})</h3>
+                  <p className="meaning">{canUseWeaponOn(s, pending)
+                    ? `Your ${s.weapon.card.rank}♦ weapon can beat this monster. After this kill, the weapon can only beat monsters of ${pending.value} or less.`
+                    : `Your ${s.weapon.card.rank}♦ weapon can only beat monsters of ${s.weapon.limit} or less (its last kill). This monster is ${pending.value}, so it is too strong for the weapon. The weapon stays ready for weaker monsters.`}</p>
+                  <div className="row">
+                    <button className="btn btn-gilded-inset combat-btn" disabled={!canUseWeaponOn(s, pending)}
+                      onClick={() => update(st => takeCard(st, pending.id, true))}>
+                      <span className="btn-line">{canUseWeaponOn(s, pending) ? `Use your ${s.weapon.card.rank}♦ weapon` : "🔒 Weapon can't be used"}</span>
+                      <span className="btn-line btn-sub">{canUseWeaponOn(s, pending) ? `Take ${Math.max(0, pending.value - s.weapon.card.value)} damage` : `Monster ${pending.value} > your limit ${s.weapon.limit}`}</span>
+                    </button>
+                    <button className="btn btn-gilded-inset combat-btn" onClick={() => update(st => takeCard(st, pending.id, false))}>
+                      <span className="btn-line">Use your fists</span>
+                      <span className="btn-line btn-sub">Take {pending.value} damage</span>
+                    </button>
+                    <button className="btn btn-gilded-inset" onClick={() => setS(prev => ({ ...prev, pendingMonsterId: null }))}>Cancel</button>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            <button type="button" className="avoid-card m-avoid" disabled={!canFlee} onClick={() => update(fleeRoom)}
+              title={s.fledLastRoom ? 'Cannot avoid two rooms in a row' : 'Put all 4 room cards at the bottom of the deck'}
+              aria-label="Avoid room">
+              <span className="avoid-title">Avoid Room</span>
+              <span className="avoid-sub">{s.fledLastRoom ? 'You cannot skip two rooms in a row' : 'Put the 4 room cards at the bottom of the deck'}</span>
+            </button>
+          </section>
+
+          <section className="m-status" aria-label="Game status">
+            <div className="m-health">
+              <div className="m-hp-text">❤️ {Math.max(0, s.hp)} / 20 health</div>
+              <div className="hp-bar-wrap">
+                <div className="hp-bar">
+                  <div className="hb-vial-fill" style={{ '--hp': `${hpPct}%`, width: `${hpPct}%` }}>
+                    <div className="hb-vial-crest" />
+                  </div>
+                  {healKey > 0 && <span key={healKey} className="hp-flash" />}
+                </div>
+                {healKey > 0 && <span key={`ring-${healKey}`} className="hp-pulse-ring" />}
+              </div>
+            </div>
+            <div className="m-piles">
+              <div className="m-pile">
+                <div className="card back mini-back" aria-label="Deck face down" />
+                <span>{s.deck.length}</span>
+              </div>
+              <div className="m-pile">
+                <div className="card back discard-back mini-back" aria-label="Discarded pile" />
+                <span>{s.discard.length}</span>
+              </div>
+            </div>
+          </section>
+
+          {s.outcome && (
+            <section className="gameover m-gameover">
+              <h2>{s.outcome === 'win' ? '🏆 You won!' : '💀 You died'}</h2>
+              <p><strong>Score: {s.score}</strong> ({s.scoreBreakdown})</p>
+              <button className="btn btn-gilded-inset" onClick={() => setShowSeedPopup(true)}>Play again</button>
+            </section>
+          )}
+        </div>
+        {fxOverlays}
+        {showRules && <RulesPage onClose={() => setShowRules(false)} />}
+        {showSeedPopup && (
+          <SeedPopup onCancel={() => setShowSeedPopup(false)} onStart={startGame} />
+        )}
+      </main>
+    )
+  }
 
   return (
     <main className="app stage">
@@ -650,7 +892,7 @@ export default function App() {
           {s.room.map((card, i) => {
             const dealing = !!deal && deal.ids.includes(card.id)
             return (
-              <div className={`card-slot room-slot${dealing ? ' dealing' : ''}`} key={card.id} data-card-id={card.id} style={roomSlotStyle(i)}>
+              <div className={`card-slot room-slot${dealing ? ' dealing' : ''}`} key={card.id} data-card-id={card.id} style={roomSlotStyle(card.slot ?? i)}>
                 <CardView card={card} selected={pending?.id === card.id}
                   disabled={!!s.outcome || !!pending || !!deal}
                   onClick={() => update(st => takeCard(st, card.id, undefined))} />
@@ -738,38 +980,7 @@ export default function App() {
         <button type="button" className="btn btn-gilded-inset rules-btn" onClick={() => setShowRules(true)}>Rules</button>
       </div>
 
-      {hitKey > 0 && <div key={hitKey} className="damage-vignette" aria-hidden="true" />}
-      {healKey > 0 && <HealFx key={healKey} />}
-      {attack && (
-        <div key={attack.key} className="attack-card" aria-hidden="true"
-          style={{ left: attack.x, top: attack.y, width: attack.w, height: attack.h, '--dx': `${attack.dx}px`, '--dy': `${attack.dy}px` }}
-          onAnimationEnd={e => { if (e.target === e.currentTarget) setAttack(a => (a && a.key === attack.key ? null : a)) }}>
-          <div className="attack-card-inner">
-            <span className="sprite" style={spriteStyle(attack.card)} />
-          </div>
-        </div>
-      )}
-      {deal && deal.items.map(it => (
-        <div key={it.card.id} className="deal-card" aria-hidden="true"
-          style={{ left: it.x, top: it.y, width: it.w, height: it.h, borderRadius: it.radius,
-            '--dx': `${it.dx}px`, '--dy': `${it.dy}px`, '--rot': `${it.rot}deg`,
-            '--startRot': `${DECK_SLOT.tilt}deg`, '--delay': `${it.delay}s` }}>
-          <span className="sprite" style={spriteStyle(it.card)} />
-        </div>
-      ))}
-      {potionFly && (
-        <div key={potionFly.key} className="potion-fly" aria-hidden="true"
-          style={{ left: potionFly.cx - potionFly.w / 2, top: potionFly.cy - potionFly.h / 2,
-            width: potionFly.w, height: potionFly.h,
-            '--dx': `${potionFly.dx}px`, '--dy': `${potionFly.dy}px` }}
-          onAnimationEnd={() => setPotionFly(p => (p && p.key === potionFly.key ? null : p))}>
-          <span className="sprite" style={spriteStyle(potionFly.card)} />
-        </div>
-      )}
-      {weaponFly?.ready && (
-        <WeaponFly key={weaponFly.key} fly={weaponFly}
-          onEnd={() => setWeaponFly(f => (f && f.key === weaponFly.key ? null : f))} />
-      )}
+      {fxOverlays}
       {showRules && <RulesPage onClose={() => setShowRules(false)} />}
       {showSeedPopup && (
         <SeedPopup

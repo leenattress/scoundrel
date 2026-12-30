@@ -152,8 +152,20 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .pip-area { position: absolute; inset: 15% 10% 11%; display: flex; align-items: center; justify-content: center; }
 .card-art { width: 100%; height: 100%; max-width: none; }
 .card.small .pip-area { inset: 18% 12% 14%; }
-.card.back { display: flex; align-items: center; justify-content: center; background: repeating-linear-gradient(45deg, #1d4ed8 0 10px, #172554 10px 20px); color: #fff; border-color: #93c5fd; cursor: default; font-family: inherit; font-weight: 700; text-align: center; font-size: 1.6cqw; text-shadow: none; }
-.card.back.discard-back { background: repeating-linear-gradient(45deg, #57534e 0 10px, #292524 10px 20px); border-color: #a8a29e; }
+.card.back {
+  display: flex; align-items: center; justify-content: center;
+  background: #f3e6cf url('/back.png') center / cover no-repeat;
+  border-color: #c9b28a; cursor: default; font-family: inherit; font-weight: 700;
+  text-align: center; font-size: 1.6cqw; text-shadow: none;
+}
+.card.back > span {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: rgba(24, 8, 8, .82); color: #f8ead0;
+  border: 1px solid rgba(229, 190, 90, .8); border-radius: .7cqw;
+  padding: .55cqw .95cqw; line-height: 1.15;
+  box-shadow: 0 .2cqw .55cqw rgba(0,0,0,.55);
+  text-shadow: 0 1px 2px #000;
+}
 
 /* Combat choice mid-table, no panel */
 .combat-choice { position: absolute; left: 50%; top: 51%; transform: translateX(-50%); width: 62%; text-align: center; z-index: 6; background: rgba(3,5,9,.84); border: 2px solid rgba(245,158,11,.65); border-radius: 1.2cqw; padding: 1.1cqw 1.6cqw 1.3cqw; box-shadow: 0 1cqw 2.4cqw rgba(0,0,0,.55); backdrop-filter: blur(2px); }
@@ -423,107 +435,16 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   .rules-bar h1 { font-size: 26px; }
 }
 
-/* ─── Mobile / tablet portrait: vertical stack, everything fits one screen ─── */
+/* ─── Mobile / tablet portrait: compact thumb-zone layout ─── */
 @media (max-width: 760px), (max-width: 900px) and (orientation: portrait) {
   html, body, #root { height: 100%; }
   body { overflow: hidden; }
-  .stage {
-    height: 100dvh; min-height: 0; max-height: 100dvh; overflow: hidden;
-    gap: 5px; padding: 8px; justify-content: flex-start;
-  }
-  .stage::before { display: none; }
 
-  header {
-    width: 100%; flex: none; display: grid; grid-template-columns: 1fr auto;
-    grid-template-areas: "title actions" "hp hp"; align-items: center; gap: 3px 8px; padding: 0 2px;
-  }
-  header h1 { grid-area: title; font-size: clamp(28px, 8.4vw, 36px); line-height: 1; }
-  .header-actions { grid-area: actions; justify-self: end; }
-  .hp-wrap { grid-area: hp; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 3px 9px; font-size: 12.5px; line-height: 1.25; width: 100%; }
-  .hp-bar-wrap { width: 150px; }
-  .hp-bar { height: 20px; }
-  .btn.btn-gilded-inset {
-    padding: 8px 16px; font-size: 12px; letter-spacing: .1em;
-    box-shadow: inset 0 0 0 2px #8c6719, inset 0 0 0 4px #faf3e3, inset 0 0 0 5px rgba(212,175,55,.7), 0 4px 0 #7a5814;
-  }
-  .btn.btn-gilded-inset:not(:disabled):active {
-    transform: translateY(2px);
-    box-shadow: inset 0 0 0 2px #8c6719, inset 0 0 0 4px #faf3e3, inset 0 0 0 5px rgba(212,175,55,.7), 0 2px 0 #7a5814;
-  }
-
-  .next-choice { width: 100%; flex: none; gap: 2px; padding: 0 4px; }
-  .next-choice strong { font-size: clamp(16px, 4.8vw, 20px); line-height: 1.25; }
-  .next-choice span { font-size: clamp(12px, 3.4vw, 14.5px); line-height: 1.35; }
-
-  /* Table becomes a vertical wood panel filling the remaining height */
-  .table-wrap {
-    width: 100%; flex: 1 1 0; min-height: 0; aspect-ratio: auto;
-    display: flex; flex-direction: column; justify-content: space-evenly; gap: 4px;
-    padding: 8px 5px; overflow: hidden; border-radius: 12px;
-  }
-  .table-img { object-fit: cover; object-position: center; border-radius: 12px; }
-
-  .room-zone, .bottom-zone {
-    position: static; inset: auto; flex: none; width: 100%;
-    display: flex; flex-direction: column; align-items: center;
-  }
-  .room {
-    position: static; inset: auto; width: 100%;
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    justify-items: center; align-items: start; padding: 0 3px;
-  }
-  .card, .card-slot { width: 22.5cqw; }
-  .room-slot {
-    position: relative !important; left: auto !important; top: auto !important;
-    width: 22.5cqw; transform: none !important; gap: .6cqw;
-  }
-  .room-slot:nth-child(1) { transform: rotate(-2deg) !important; }
-  .room-slot:nth-child(2) { transform: rotate(-.7deg) !important; }
-  .room-slot:nth-child(3) { transform: rotate(.7deg) !important; }
-  .room-slot:nth-child(4) { transform: rotate(2deg) !important; }
-  .meaning { font-size: clamp(10.5px, 2.8cqw, 13px); line-height: 1.3; }
-  .room .meaning { padding: .7cqw 1cqw; border-radius: 1.4cqw; }
-
-  .bottom-zone {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-    justify-items: center; align-items: start; padding: 0 3px;
-  }
-  .weapon-zone, .pile-panel {
-    position: relative !important; left: auto !important; top: auto !important;
-    transform: none !important; width: 100% !important;
-    display: flex; flex-direction: column; align-items: center; gap: .5cqw;
-  }
-  .pile-panel .card, .bottom-zone .avoid-card { width: 22.5cqw; }
-  .avoid-card {
-    position: relative !important; left: auto !important; top: auto !important;
-    transform: none !important; padding: 1.5cqw; gap: 1.2cqw; border-radius: 2.2cqw;
-  }
-  .avoid-title { font-size: 4.6cqw; }
-  .avoid-sub { font-size: 2.65cqw; line-height: 1.25; }
-  .zone-label { font-size: 2.8cqw; margin-bottom: .3cqw; }
-  .card.back { font-size: 3.4cqw; }
-  .weapon-zone .meaning { font-size: clamp(10px, 2.65cqw, 12.5px); }
-  .stack { left: 52%; top: 2%; }
-  .stack .card-slot { width: 9.5cqw; margin-left: -7.4cqw; }
-  .stack .card { width: 9.5cqw; }
-  .stack .meaning { font-size: 2cqw; padding: .35cqw .5cqw; }
-
-  .rules-zone { width: 100%; flex: none; flex-direction: row; justify-content: center; align-items: center; gap: 18px; padding: 0 0 2px; }
-  .music-toggle { font-size: 14px; gap: 7px; }
-  .music-toggle input { width: 19px; height: 19px; }
-
-  .combat-choice { width: 94%; top: 50%; padding: 12px 10px 14px; border-radius: 12px; }
-  .combat-choice h3 { font-size: 18px; margin: 0 0 6px; }
-  .combat-choice .meaning { font-size: 12.5px; line-height: 1.35; margin: 4px auto 10px; }
-  .combat-choice .row { gap: 8px; }
-  .combat-choice .btn {
-    padding: 9px 14px; font-size: 12px; letter-spacing: .06em; line-height: 1.3;
-    box-shadow: inset 0 0 0 2px #8c6719, inset 0 0 0 4px #faf3e3, inset 0 0 0 5px rgba(212,175,55,.7), 0 4px 0 #7a5814;
-  }
-  .gameover { width: 90%; top: 50%; padding: 16px 14px 18px; border-radius: 12px; }
-  .gameover h2 { font-size: 24px; margin: 0 0 4px; }
-  .gameover p { font-size: 14px; line-height: 1.4; margin: 4px 0 12px; }
-
+  /* Start screen */
+  .start-stage { height: 100dvh; min-height: 0; overflow: hidden; padding: 10px; gap: 6px; }
+  .start-stage::before { display: none; }
+  .start-stage header { width: 100%; display: flex; align-items: center; }
+  .start-stage header h1 { font-size: clamp(30px, 8.6vw, 38px); line-height: 1; }
   .seed-popup { padding: 20px 16px; font-size: 15px; }
   .seed-popup h2 { font-size: 26px; margin-bottom: 10px; }
   .seed-row { flex-wrap: wrap; gap: 8px; }
@@ -531,6 +452,143 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   .seed-row .btn, .seed-popup .row .btn { padding: 10px 18px; font-size: 12.5px; }
   .seed-help { margin-bottom: 14px; }
 
+  /* Game shell */
+  .mobile-stage {
+    height: 100dvh; min-height: 0; max-height: 100dvh; overflow: hidden;
+    padding: 6px; gap: 0; justify-content: center; align-items: center;
+  }
+  .mobile-stage::before { display: none; }
+  .m-shell {
+    position: relative; width: 100%; max-width: 430px; height: 100%; max-height: 932px;
+    display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+    padding: 2px 2px 6px; min-height: 0;
+  }
+
+  /* 1. Header: title + Rules / New game / Mute */
+  .m-header { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: none; width: 100%; }
+  .m-header h1 { margin: 0; font-size: clamp(26px, 7.8vw, 33px); line-height: 1; }
+  .m-controls { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .btn.btn-gilded-inset.m-btn {
+    padding: 6px 10px; font-size: 11px; letter-spacing: .05em; white-space: nowrap;
+    box-shadow: inset 0 0 0 1.5px #8c6719, inset 0 0 0 3px #faf3e3, inset 0 0 0 4px rgba(212,175,55,.7), 0 3px 0 #7a5814;
+  }
+  .btn.btn-gilded-inset.m-btn:not(:disabled):active {
+    transform: translateY(2px);
+    box-shadow: inset 0 0 0 1.5px #8c6719, inset 0 0 0 3px #faf3e3, inset 0 0 0 4px rgba(212,175,55,.7), 0 1px 0 #7a5814;
+  }
+  .m-mute { font-size: 13px; gap: 5px; white-space: nowrap; }
+  .m-mute input { width: 18px; height: 18px; }
+
+  /* 2. Status row: health + deck/discard counters */
+  .m-status {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: none; width: 100%;
+    padding: 4px 8px; margin-top: 8px;
+    background: rgba(3,5,9,.58); border: 1px solid rgba(255,255,255,.14); border-radius: 9px;
+  }
+  .m-health { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .m-hp-text { font-size: 14px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+  .m-health .hp-bar-wrap { width: 100%; }
+  .m-health .hp-bar { height: 18px; border-width: 1.5px; }
+  .m-piles { display: flex; align-items: center; gap: 9px; flex: none; }
+  .m-pile { display: flex; align-items: center; gap: 5px; font-size: 14px; font-weight: 700; line-height: 1; }
+  .mini-back {
+    width: 26px; height: auto; aspect-ratio: 150 / 210; flex: none;
+    border-width: 1px; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,.55);
+  }
+
+  /* 3. Equipment rail */
+  .m-equip {
+    flex: none; width: 100%; display: flex; flex-direction: column; gap: 3px;
+    background: rgba(3,5,9,.58); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 9px; padding: 6px 9px 7px; min-height: 144px;
+  }
+  .m-equip-label {
+    margin: 0; font-family: 'Old Standard TT', serif; font-weight: 700; font-size: 12px;
+    line-height: 1.2; color: #fbbf24; letter-spacing: .02em;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .m-equip-rail { width: 100%; display: flex; align-items: flex-start; }
+  .m-equip .weapon-zone {
+    position: relative; left: auto; top: auto; transform: none; width: 100%;
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0; z-index: 2;
+  }
+  .m-equip .weapon-display { display: flex; align-items: flex-start; gap: 14px; width: 100%; min-width: 0; }
+  .m-equip .weapon-display > .card-slot { position: static; transform: none !important; width: 60px; flex: none; gap: 2px; }
+  .m-equip .weapon-display > .card-slot > .card { width: 60px; border-radius: 4px; box-shadow: 0 3px 8px rgba(0,0,0,.55); }
+  .m-equip .weapon-display > .card-slot > .meaning { font-size: 10.5px; line-height: 1.2; text-align: left; padding: 0; background: none; width: 86px; }
+  .m-equip .stack {
+    position: static; left: auto; top: auto; display: flex; align-items: flex-start; gap: 0;
+    flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; padding: 0 0 2px;
+  }
+  .m-equip .stack .card-slot { position: static; transform: none !important; width: 52px; flex: none; margin-left: -24px; gap: 2px; }
+  .m-equip .stack .card-slot:first-child { margin-left: 0; }
+  .m-equip .stack .card { width: 52px; border-radius: 4px; box-shadow: 0 3px 7px rgba(0,0,0,.55); }
+  .m-equip .stack .meaning { font-size: 9.5px; line-height: 1.15; font-weight: 700; padding: 1px 2px; border-radius: 3px; width: 52px; }
+  .m-empty-weapon { display: flex; align-items: center; gap: 9px; }
+  .m-empty-card {
+    width: 52px; aspect-ratio: 150 / 210; flex: none; border: 1.5px dashed rgba(255,255,255,.35);
+    border-radius: 5px; display: flex; align-items: center; justify-content: center; text-align: center;
+    font-size: 10px; font-weight: 700; color: rgba(255,255,255,.65); background: rgba(0,0,0,.25); line-height: 1.15;
+  }
+  .m-empty-weapon .meaning { font-size: 12px; line-height: 1.25; text-align: left; padding: 0; background: none; width: auto; }
+
+  /* 4. Helper bar */
+  .m-helper {
+    width: 100%; flex: none; text-align: left; padding: 5px 8px 6px; gap: 2px;
+    background: rgba(3,5,9,.58); border: 1px solid rgba(255,255,255,.14);
+    border-radius: 9px; color: #fbbf24; min-height: 50px;
+  }
+  .m-helper strong { font-size: 16px; line-height: 1.2; }
+  .m-helper span { font-size: 13px; line-height: 1.3; }
+
+  /* 5. Thumb zone: 2x2 room grid + full-width Avoid Room */
+  .m-thumb {
+    position: relative; margin-top: 0; flex: none; width: 100%;
+    display: flex; flex-direction: column; gap: 10px;
+    --rcard: clamp(64px, calc((100dvh - 448px) * .357), 130px);
+  }
+  .m-room-zone { position: static; inset: auto; display: block; width: 100%; pointer-events: none; }
+  .m-room {
+    position: static; inset: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, calc(var(--rcard) * 7 / 5 + 37px));
+    gap: 6px 10px; justify-items: center; align-items: start; width: 100%;
+  }
+  .m-room-slot {
+    position: relative !important; left: auto !important; top: auto !important; width: var(--rcard);
+    transform: rotate(var(--tilt, 0deg)) !important; gap: 3px; align-items: center;
+  }
+  .m-room-slot .card { width: var(--rcard); border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,.55); }
+  .m-room-slot .meaning {
+    font-size: 12px; line-height: 1.22; padding: 2px 5px; border-radius: 5px;
+    background: rgba(3,5,9,.74); width: min(150px, 44vw);
+    height: 34px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .m-room-slot.dealing { opacity: 0; pointer-events: none; }
+
+  .m-avoid {
+    position: relative !important; left: auto !important; top: auto !important; transform: none !important;
+    width: 100% !important; aspect-ratio: auto !important; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: 1px; padding: 4px 8px 5px; border-radius: 8px; z-index: 4;
+    margin-top: 4px; /* keep room cards clear of the Avoid Room tap target */
+  }
+  .m-avoid .avoid-title { font-size: 17px; line-height: 1.05; }
+  .m-avoid .avoid-sub { font-size: 11.5px; line-height: 1.15; }
+  .m-avoid:not(:disabled):hover { transform: none; }
+
+  .m-combat { width: 96%; top: 50%; padding: 10px 8px 12px; border-radius: 10px; }
+  .m-combat h3 { font-size: 18px; margin: 0 0 5px; }
+  .m-combat .meaning { font-size: 13px; line-height: 1.32; margin: 3px auto 9px; }
+  .m-combat .row { gap: 6px; }
+  .m-combat .btn {
+    padding: 8px 12px; font-size: 12px; letter-spacing: .04em; line-height: 1.25; border-radius: 3px;
+    box-shadow: inset 0 0 0 1.5px #8c6719, inset 0 0 0 3px #faf3e3, inset 0 0 0 4px rgba(212,175,55,.7), 0 3px 0 #7a5814;
+  }
+  .m-gameover { width: 92%; top: 50%; padding: 14px 12px 16px; border-radius: 10px; }
+  .m-gameover h2 { font-size: 24px; margin: 0 0 4px; }
+  .m-gameover p { font-size: 14px; line-height: 1.4; margin: 4px 0 10px; }
+  .m-gameover .btn { padding: 8px 16px; font-size: 12px; }
+
+  /* Rules page + popup on mobile */
   .rules-page { padding: 0 16px 48px; font-size: 17px; }
   .rules-bar { flex-wrap: wrap; gap: 8px 10px; padding: 12px 0 10px; }
   .rules-bar h1 { flex: 1 1 180px; font-size: 23px; }

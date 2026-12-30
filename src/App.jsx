@@ -709,7 +709,7 @@ export default function App() {
       const destCx = r.left + r.width / 2, destCy = r.top + r.height / 2
       return {
         card, x: deckCx - w / 2, y: deckCy - h / 2, w, h,
-        dx: destCx - deckCx, dy: destCy - deckCy, rot, delay: order * 0.12, radius: w * 0.076,
+        dx: destCx - deckCx, dy: destCy - deckCy, rot, delay: order * 0.12, radius: w * 0.099,
       }
     }).filter(Boolean)
     if (!items.length) { setDeal(null); return }

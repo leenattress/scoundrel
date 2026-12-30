@@ -84,7 +84,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 }
 .potion-fly {
   position: fixed; z-index: 84; pointer-events: none; overflow: hidden; background: #fff;
-  border: 2px solid #9ca3af; border-radius: 10px; box-shadow: 0 10px 26px rgba(0,0,0,.6);
+  border-radius: 9% / 7%; box-shadow: 0 10px 26px rgba(0,0,0,.6);
   animation: potionToHealth .68s cubic-bezier(.4,0,.2,1) forwards;
 }
 @keyframes potionToHealth {
@@ -136,10 +136,10 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .room { position: absolute; inset: 0; }
 .card-slot { position: absolute; width: 16.2cqw; display: flex; flex-direction: column; align-items: center; gap: .75cqw; }
 .meaning { font-size: 1.5cqw; line-height: 1.3; text-align: center; margin: 0; color: #fff; width: 100%; }
-.card { position: relative; width: 16.2cqw; height: auto; aspect-ratio: 150 / 210; background: #fff; border-radius: 1.2cqw; overflow: hidden; border: 2px solid #9ca3af;
+.card { position: relative; width: 16.2cqw; height: auto; aspect-ratio: 150 / 210; background: #fff; border-radius: 1.6cqw; overflow: hidden; border: 0;
   box-shadow: 0 .35cqw .8cqw rgba(0,0,0,.4); cursor: pointer; padding: 0; font-family: Georgia, 'Times New Roman', serif; flex: none; }
 .sprite { position: absolute; inset: 0; background-image: url('/assets/cards.webp'); background-repeat: no-repeat; background-size: 1300% 400%; }
-.card.small { width: 7.3cqw; border-radius: .8cqw; }
+.card.small { width: 7.3cqw; border-radius: .95cqw; }
 .card:disabled { cursor: default; }
 .card:not(:disabled):hover { transform: translateY(-.6cqw); }
 .card { transition: transform .15s; }
@@ -155,7 +155,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .card.back {
   display: flex; align-items: center; justify-content: center;
   background: #f3e6cf url('/assets/back.webp') center / cover no-repeat;
-  border-color: #c9b28a; cursor: default; font-family: inherit; font-weight: 700;
+  cursor: default; font-family: inherit; font-weight: 700;
   text-align: center; font-size: 1.6cqw; text-shadow: none;
 }
 .card.back > span {
@@ -198,7 +198,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .avoid-card {
   position: relative; width: 16.2cqw; aspect-ratio: 832 / 1248; padding: 0; display: block;
   background: #f3e6cf url('/assets/escape.webp') center / cover no-repeat;
-  border-color: #c9b28a; cursor: pointer; overflow: hidden;
+  cursor: pointer; overflow: hidden;
 }
 .avoid-card:disabled { opacity: .45; cursor: not-allowed; }
 
@@ -317,7 +317,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .room-slot.dealing { opacity: 0; pointer-events: none; }
 .deal-card {
   position: fixed; z-index: 60; pointer-events: none; overflow: hidden; background: #fff;
-  border: 2px solid #9ca3af; box-shadow: 0 10px 24px rgba(0,0,0,.5);
+  box-shadow: 0 10px 24px rgba(0,0,0,.5);
   animation: dealFromDeck .56s cubic-bezier(.25,.7,.3,1) var(--delay) both;
 }
 @keyframes dealFromDeck {
@@ -339,7 +339,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 }
 .weapon-fly-card {
   position: relative; width: 100%; height: 100%; overflow: hidden; background: #fff;
-  border: 2px solid #9ca3af; border-radius: 10px; box-shadow: 0 14px 36px rgba(0,0,0,.7);
+  border-radius: 9% / 7%; box-shadow: 0 14px 36px rgba(0,0,0,.7);
   animation: weaponFlySpin .82s cubic-bezier(.35,.05,.25,1) forwards;
 }
 @keyframes weaponFlySpin {
@@ -370,7 +370,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 }
 .attack-card-inner {
   position: relative; width: 100%; height: 100%; overflow: hidden; background: #fff;
-  border: 2px solid #9ca3af; border-radius: 10px; box-shadow: 0 12px 28px rgba(0,0,0,.65);
+  border-radius: 9% / 7%; box-shadow: 0 12px 28px rgba(0,0,0,.65);
   transform-origin: center bottom;
   animation: downwardPounce 1.35s ease-in-out both;
 }
@@ -459,7 +459,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
 .rule-cards { display: flex; flex-wrap: wrap; gap: 24px 32px; align-items: flex-start; margin: 18px 0 14px; }
 .rule-card { display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .rule-card .card {
-  width: clamp(96px, 11vw, 132px); border-radius: .7rem; border-width: 2px;
+  width: clamp(96px, 11vw, 132px); border-radius: .85rem;
   box-shadow: 0 10px 22px rgba(0,0,0,.55); opacity: 1; cursor: default;
 }
 .rule-card .card:disabled { opacity: 1; }
@@ -602,7 +602,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   .m-pile { display: flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 700; line-height: 1; }
   .mini-back {
     width: 26px; height: auto; aspect-ratio: 150 / 210; flex: none;
-    border-width: 1px; border-radius: 4px; box-shadow: 0 2px 5px rgba(0,0,0,.55);
+    border-radius: 6px; box-shadow: 0 2px 5px rgba(0,0,0,.55);
   }
 
   /* 3. Equipment rail */
@@ -623,7 +623,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   }
   .m-equip .weapon-display { display: flex; align-items: flex-start; gap: 14px; width: 100%; min-width: 0; }
   .m-equip .weapon-display > .card-slot { position: static; transform: none !important; width: 60px; flex: none; gap: 2px; }
-  .m-equip .weapon-display > .card-slot > .card { width: 60px; border-radius: 4px; box-shadow: 0 3px 8px rgba(0,0,0,.55); }
+  .m-equip .weapon-display > .card-slot > .card { width: 60px; border-radius: 6px; box-shadow: 0 3px 8px rgba(0,0,0,.55); }
   .m-equip .weapon-display > .card-slot > .meaning { font-size: 10.5px; line-height: 1.2; text-align: left; padding: 0; background: none; width: 86px; }
   .m-equip .stack {
     position: static; left: auto; top: auto; display: flex; align-items: flex-start; gap: 0;
@@ -631,7 +631,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   }
   .m-equip .stack .card-slot { position: static; transform: none !important; width: 52px; flex: none; margin-left: -24px; gap: 2px; }
   .m-equip .stack .card-slot:first-child { margin-left: 0; }
-  .m-equip .stack .card { width: 52px; border-radius: 4px; box-shadow: 0 3px 7px rgba(0,0,0,.55); }
+  .m-equip .stack .card { width: 52px; border-radius: 6px; box-shadow: 0 3px 7px rgba(0,0,0,.55); }
   .m-equip .stack .meaning { font-size: 9.5px; line-height: 1.15; font-weight: 700; padding: 1px 2px; border-radius: 3px; width: 52px; }
   .m-empty-weapon { display: flex; align-items: center; gap: 9px; }
   .m-empty-card {
@@ -666,7 +666,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
     position: relative !important; left: auto !important; top: auto !important; width: var(--rcard);
     transform: rotate(var(--tilt, 0deg)) !important; gap: 3px; align-items: center;
   }
-  .m-room-slot .card { width: var(--rcard); border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,.55); }
+  .m-room-slot .card { width: var(--rcard); border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,.55); }
   .m-room-slot .meaning {
     font-size: 12px; line-height: 1.22; padding: 2px 5px; border-radius: 5px;
     background: rgba(3,5,9,.74); width: min(150px, 44vw);
@@ -679,7 +679,7 @@ header h1 { margin: 0; font-size: clamp(34px, 4.6vw, 58px); line-height: 1.05; }
   .m-avoid {
     position: relative !important; left: auto !important; top: auto !important; transform: none !important;
     width: 100% !important; aspect-ratio: auto !important; height: 58px; display: block;
-    margin: 0; padding: 0; border-radius: 8px; z-index: 4;
+    margin: 0; padding: 0; border-radius: 10px; z-index: 4;
     background-position: center 42%; background-size: cover;
     box-shadow: 0 3px 10px rgba(0,0,0,.5);
   }

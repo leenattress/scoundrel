@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import './App.css'
-import { slotStyle, roomSlotStyle, ROOM_SLOTS, WEAPON_SLOT, DECK_SLOT, DISCARD_SLOT, AVOID_SLOT } from './tableConfig.js'
+import { slotStyle, roomSlotStyle, WEAPON_SLOT, DECK_SLOT, DISCARD_SLOT, AVOID_SLOT } from './tableConfig.js'
 
 const SUITS = {
   spade: { symbol: '♠', name: 'Spades', color: 'black', type: 'monster' },
@@ -487,9 +487,37 @@ export default function App() {
 
   // Hold dealt cards hidden until the last flying clone has landed.
   useEffect(() => {
-    if (!deal) return
+    if (!deal || deal.pending) return
     const t = setTimeout(() => setDeal(d => (d && d.key === deal.key ? null : d)), deal.totalMs)
     return () => clearTimeout(t)
+  }, [deal])
+
+  // Measure the actual room slots after they render (works for any layout,
+  // including the vertical mobile grid) and launch clones out of the deck.
+  useLayoutEffect(() => {
+    if (!deal || !deal.pending) return
+    const deckEl = document.querySelector('.card.back[aria-label="Deck face down"]')
+    if (!deckEl) { setDeal(null); return }
+    const dr = deckEl.getBoundingClientRect()
+    const deckCx = dr.left + dr.width / 2, deckCy = dr.top + dr.height / 2
+    const items = deal.cards.map((card, order) => {
+      const el = document.querySelector(`.room .card-slot[data-card-id="${card.id}"] .card`)
+      if (!el) return null
+      const slot = el.closest('.card-slot')
+      const r = el.getBoundingClientRect()
+      const w = el.offsetWidth, h = el.offsetHeight
+      const m = new DOMMatrixReadOnly(getComputedStyle(slot).transform)
+      const rot = Math.round(Math.atan2(m.b, m.a) * 180 / Math.PI * 10) / 10
+      const destCx = r.left + r.width / 2, destCy = r.top + r.height / 2
+      return {
+        card, x: deckCx - w / 2, y: deckCy - h / 2, w, h,
+        dx: destCx - deckCx, dy: destCy - deckCy, rot, delay: order * 0.12, radius: w * 0.076,
+      }
+    }).filter(Boolean)
+    if (!items.length) { setDeal(null); return }
+    setDeal(d => (d && d.key === deal.key ? {
+      ...d, pending: false, items, totalMs: (items.length - 1) * 120 + 640,
+    } : d))
   }, [deal])
 
   // Once the new weapon is in its slot, measure it and launch the fly-in.
@@ -562,30 +590,10 @@ export default function App() {
     // Cards carried over from the previous room are not in this list, so they stay put.
     const newCards = next.room.filter(c => !s.room.some(r => r.id === c.id))
     if (newCards.length) {
-      const tableEl = document.querySelector('.table-wrap')
-      const deckEl = document.querySelector('.card.back[aria-label="Deck face down"]')
-      if (tableEl && deckEl) {
-        const tr = tableEl.getBoundingClientRect()
-        const dr = deckEl.getBoundingClientRect()
-        const w = deckEl.offsetWidth, h = deckEl.offsetHeight
-        const deckCx = dr.left + dr.width / 2, deckCy = dr.top + dr.height / 2
-        const items = newCards
-          .map(card => ({ card, slot: next.room.indexOf(card) }))
-          .sort((a, b) => a.slot - b.slot)
-          .map(({ card, slot }, order) => {
-            const destCx = tr.left + ROOM_SLOTS.x[slot] * tr.width
-            const destCy = tr.top + ROOM_SLOTS.y * tr.height
-            return {
-              card, x: deckCx - w / 2, y: deckCy - h / 2, w, h,
-              dx: destCx - deckCx, dy: destCy - deckCy,
-              rot: ROOM_SLOTS.tilt[slot], delay: order * 0.12,
-            }
-          })
-        setDeal({
-          key: Date.now(), ids: newCards.map(c => c.id), items,
-          totalMs: (items.length - 1) * 120 + 640, radius: tr.width * 0.011,
-        })
-      }
+      setDeal({
+        key: Date.now(), ids: newCards.map(c => c.id), cards: newCards,
+        items: [], pending: true, totalMs: 0,
+      })
     }
     setS(next)
   }
@@ -743,7 +751,7 @@ export default function App() {
       )}
       {deal && deal.items.map(it => (
         <div key={it.card.id} className="deal-card" aria-hidden="true"
-          style={{ left: it.x, top: it.y, width: it.w, height: it.h, borderRadius: deal.radius,
+          style={{ left: it.x, top: it.y, width: it.w, height: it.h, borderRadius: it.radius,
             '--dx': `${it.dx}px`, '--dy': `${it.dy}px`, '--rot': `${it.rot}deg`,
             '--startRot': `${DECK_SLOT.tilt}deg`, '--delay': `${it.delay}s` }}>
           <span className="sprite" style={spriteStyle(it.card)} />

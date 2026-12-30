@@ -18,6 +18,26 @@ const MUSIC_TRACKS = [
   'The Minor Wheel.mp3',
   'The Quiet Game.mp3',
 ].map(name => encodeURI(`/${name}`))
+const trackTitle = src => decodeURI(src.split('/').pop() || '').replace(/\.mp3$/i, '')
+
+// One-shot sound effects (cached per sound so replays are instant).
+const sfxCache = {}
+let sfxEnabled = true
+let sfxLevel = 0.6
+function playSfx(name) {
+  if (!sfxEnabled || sfxLevel <= 0) return
+  try {
+    let a = sfxCache[name]
+    if (!a) {
+      a = new Audio(`/sfx_${name}.mp3`)
+      a.preload = 'auto'
+      sfxCache[name] = a
+    }
+    a.volume = sfxLevel
+    a.currentTime = 0
+    a.play().catch(() => {})
+  } catch {}
+}
 
 function cardValue(rank) {
   if (rank === 'A') return 14
@@ -123,6 +143,7 @@ function afterResolve(s) {
 }
 
 function resolveWeapon(s, card) {
+  playSfx('weapon')
   if (s.weapon) {
     s.discard.push(s.weapon.card, ...s.weapon.stack)
     say(s, `You took the ${card.rank}♦ weapon. Your old weapon was thrown away.`)
@@ -135,6 +156,7 @@ function resolvePotion(s, card) {
     say(s, `${card.rank}♥ potion: Has no effect. You already healed this room.`)
   } else {
     const healed = Math.min(20, s.hp + card.value)
+    if (healed > s.hp) playSfx('potion')
     say(s, `Potion healed you. Health ${s.hp} to ${healed}.`)
     s.hp = healed
     s.potionUsedThisTurn = true
@@ -143,6 +165,7 @@ function resolvePotion(s, card) {
 }
 
 function resolveMonster(s, card, useWeapon) {
+  playSfx('combat')
   if (useWeapon && s.weapon) {
     const dmg = Math.max(0, card.value - s.weapon.card.value)
     s.hp -= dmg
@@ -177,6 +200,7 @@ function takeCard(s, cardId, useWeapon) {
 
 function fleeRoom(s) {
   if (s.resolvedThisTurn > 0 || s.room.length !== 4 || s.fledLastRoom || s.deck.length === 0) return s
+  playSfx('avoid_room')
   s.deck.push(...s.room)
   s.room = s.deck.splice(0, 4)
   s.room.forEach((c, i) => { c.slot = i })
@@ -208,7 +232,7 @@ function cardMeaning(s, card, inRoom = true) {
   return `${card.value} Damage`
 }
 
-// Sprite sheet /cards.jpeg: 13 cols (A,2..10,J,Q,K) × 4 rows (♠ ♥ ♦ ♣)
+// Sprite sheet /assets/cards.webp: 13 cols (A,2..10,J,Q,K) × 4 rows (♠ ♥ ♦ ♣)
 const SPRITE_COL = { A: 0, '2': 1, '3': 2, '4': 3, '5': 4, '6': 5, '7': 6, '8': 7, '9': 8, '10': 9, J: 10, Q: 11, K: 12 }
 const SPRITE_ROW = { spade: 0, heart: 1, diamond: 2, club: 3 }
 function spriteStyle(card) {
@@ -293,6 +317,85 @@ function RuleCard({ card, caption }) {
     <div className="rule-card">
       <CardView card={card} disabled />
       <p>{caption}</p>
+    </div>
+  )
+}
+
+function CogIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="cog-icon" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  )
+}
+
+function DiceIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="dice-icon" fill="none" stroke="currentColor" strokeWidth="2"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="3" width="18" height="18" rx="4" />
+      <circle cx="8.5" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="8.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="8.5" cy="15.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="15.5" cy="15.5" r="1.3" fill="currentColor" stroke="none" />
+    </svg>
+  )
+}
+
+function SettingsPage({ musicOn, setMusicOn, musicVolume, setMusicVolume, sfxOn, setSfxOn, sfxVolume, setSfxVolume, onClose }) {
+  useEffect(() => {
+    const onKey = e => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  return (
+    <div className="rules-page settings-page" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="rules-bar">
+        <h1 id="settings-title">Settings</h1>
+        <button type="button" className="btn btn-gilded-inset" onClick={onClose}>Back to game</button>
+      </div>
+
+      <div className="rules-body settings-body">
+        <section className="rule-section">
+          <h2>Music</h2>
+          <div className="setting-line">
+            <label className="setting-toggle">
+              <input type="checkbox" checked={!musicOn} onChange={e => setMusicOn(!e.target.checked)} />
+              <span>Mute music</span>
+            </label>
+            <strong className="setting-value">{musicVolume}%</strong>
+          </div>
+          <input type="range" className="volume-slider" min="0" max="100" step="1"
+            value={musicVolume} aria-label="Music volume"
+            style={{ '--val': `${musicVolume}%` }}
+            onChange={e => setMusicVolume(Number(e.target.value))} />
+          <p className="setting-hint">Background music volume. Default is 60%.</p>
+        </section>
+
+        <section className="rule-section">
+          <h2>Sound effects</h2>
+          <div className="setting-line">
+            <label className="setting-toggle">
+              <input type="checkbox" checked={!sfxOn} onChange={e => setSfxOn(!e.target.checked)} />
+              <span>Mute sound effects</span>
+            </label>
+            <strong className="setting-value">{sfxVolume}%</strong>
+          </div>
+          <input type="range" className="volume-slider" min="0" max="100" step="1"
+            value={sfxVolume} aria-label="Sound effects volume"
+            style={{ '--val': `${sfxVolume}%` }}
+            onChange={e => setSfxVolume(Number(e.target.value))} />
+          <p className="setting-hint">Weapon pickups, combat, potions, and avoiding rooms.</p>
+        </section>
+
+        <div className="rules-footer">
+          <button type="button" className="btn btn-gilded-inset" onClick={onClose}>Back to game</button>
+        </div>
+      </div>
     </div>
   )
 }
@@ -430,15 +533,15 @@ function SeedPopup({ onStart, onCancel }) {
   return (
     <div className="seed-backdrop" onClick={e => { if (onCancel && e.target === e.currentTarget) onCancel() }}>
       <form className="seed-popup" role="dialog" aria-modal="true" aria-labelledby="seed-title" onSubmit={submit}>
-        <h2 id="seed-title">New game</h2>
-        <label htmlFor="seed-input">Seed (6 digits)</label>
+        <h2 id="seed-title" className="seed-logo">Scoundrel</h2>
+        <p className="seed-kicker">New game seed</p>
         <div className="seed-row">
-          <input id="seed-input" className="seed-input" type="text" inputMode="numeric" autoFocus
+          <input id="seed-input" className="seed-input" type="text" inputMode="numeric" autoFocus aria-label="Seed (6 digits)"
             value={seed} maxLength={6} onFocus={e => e.target.select()}
             onChange={e => setSeed(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-          <button type="button" className="btn btn-gilded-inset" onClick={() => setSeed(randomSeed())}>Random</button>
+          <button type="button" className="btn btn-gilded-inset seed-random-btn" onClick={() => setSeed(randomSeed())} aria-label="Random seed" title="Random seed"><DiceIcon /></button>
         </div>
-        <p className="seed-help">Same seed deals the same deck. Change the seed to play a different one.</p>
+        <p className="seed-help">Same seed deals the same deck.</p>
         <div className="row">
           <button type="submit" className="btn btn-gilded-inset" disabled={!valid}>Start game</button>
           {onCancel && <button type="button" className="btn btn-gilded-inset" onClick={onCancel}>Cancel</button>}
@@ -513,6 +616,8 @@ export default function App() {
   const [s, setS] = useState(null)
   const [gameStarted, setGameStarted] = useState(false)
   const [showRules, setShowRules] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
+  const [showHint, setShowHint] = useState(false)
   const [showSeedPopup, setShowSeedPopup] = useState(false)
   const [hitKey, setHitKey] = useState(0)
   const [healKey, setHealKey] = useState(0)
@@ -523,21 +628,59 @@ export default function App() {
   const [musicOn, setMusicOn] = useState(() => {
     try { return localStorage.getItem('scoundrel.musicOn') !== '0' } catch { return true }
   })
+  const [musicVolume, setMusicVolume] = useState(() => {
+    try {
+      const v = parseInt(localStorage.getItem('scoundrel.musicVolume'), 10)
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 60
+    } catch { return 60 }
+  })
+  const [sfxOn, setSfxOn] = useState(() => {
+    try { return localStorage.getItem('scoundrel.sfxOn') !== '0' } catch { return true }
+  })
+  const [sfxVolume, setSfxVolume] = useState(() => {
+    try {
+      const v = parseInt(localStorage.getItem('scoundrel.sfxVolume'), 10)
+      return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : 60
+    } catch { return 60 }
+  })
   const [track, setTrack] = useState('')
+  const [musicToast, setMusicToast] = useState(null)
   const audioRef = useRef(null)
 
-  // Remember the Music checkbox choice between visits.
+  // Remember audio settings between visits.
   useEffect(() => {
     try { localStorage.setItem('scoundrel.musicOn', musicOn ? '1' : '0') } catch {}
   }, [musicOn])
+  useEffect(() => {
+    try { localStorage.setItem('scoundrel.musicVolume', String(musicVolume)) } catch {}
+  }, [musicVolume])
+  useEffect(() => {
+    try { localStorage.setItem('scoundrel.sfxOn', sfxOn ? '1' : '0') } catch {}
+  }, [sfxOn])
+  useEffect(() => {
+    try { localStorage.setItem('scoundrel.sfxVolume', String(sfxVolume)) } catch {}
+  }, [sfxVolume])
+  useEffect(() => {
+    sfxEnabled = sfxOn
+    sfxLevel = sfxVolume / 100
+  }, [sfxOn, sfxVolume])
 
   // Background music: only starts once a game has been started (Start click),
-  // then follows the Music checkbox. Each new game switches to a random track.
+  // then follows the settings. Each new game switches to a random track.
   useEffect(() => {
     const audio = audioRef.current
     if (!audio) return
+    audio.volume = Math.max(0, Math.min(1, musicVolume / 100))
     if (musicOn && gameStarted && track) audio.play().catch(() => {})
     else audio.pause()
+  }, [musicOn, musicVolume, gameStarted, track])
+
+  // "Now playing" toast whenever a track starts (new game / unmute).
+  useEffect(() => {
+    if (!(musicOn && gameStarted && track)) { setMusicToast(null); return }
+    setMusicToast({ title: trackTitle(track), key: Date.now() })
+    const t = setTimeout(() => setMusicToast(null), 4200)
+    return () => clearTimeout(t)
   }, [musicOn, gameStarted, track])
 
   // Hold dealt cards hidden until the last flying clone has landed.
@@ -587,6 +730,16 @@ export default function App() {
       scale: (dest.offsetWidth || f.w) / f.w,
     } : f))
   }, [weaponFly])
+
+  useEffect(() => {
+    if (!showHint) return
+    const onKey = e => { if (e.key === 'Escape') setShowHint(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showHint])
+  useEffect(() => {
+    if (showRules || showSettings || showSeedPopup) setShowHint(false)
+  }, [showRules, showSettings, showSeedPopup])
 
   const startGame = seed => {
     const choices = MUSIC_TRACKS.filter(t => t !== track)
@@ -667,6 +820,9 @@ export default function App() {
   const canFlee = !s.outcome && !deal && s.resolvedThisTurn === 0 && s.room.length === 4 && !s.fledLastRoom && s.deck.length > 0 && !pending
   const finalStretch = s.deck.length === 0 && !s.outcome
 
+  const hpPct = Math.max(0, Math.min(20, s.hp)) * 5
+  const choice = isMobile ? mobileChoice(s, pending, canFlee) : nextChoice(s, pending, canFlee)
+
   const fxOverlays = (
     <>
       {hitKey > 0 && <div key={hitKey} className="damage-vignette" aria-hidden="true" />}
@@ -701,11 +857,27 @@ export default function App() {
         <WeaponFly key={weaponFly.key} fly={weaponFly}
           onEnd={() => setWeaponFly(f => (f && f.key === weaponFly.key ? null : f))} />
       )}
+      {musicToast && (
+        <div key={musicToast.key} className="music-toast" role="status" aria-live="polite">
+          <span className="music-toast-note" aria-hidden="true">♪</span>
+          <div className="music-toast-text">
+            <span className="music-toast-label">Now playing</span>
+            <strong>{musicToast.title}</strong>
+          </div>
+        </div>
+      )}
+      {showHint && (
+        <div className="hint-popup" role="dialog" aria-label="Hint">
+          <div className="hint-head">
+            <h2>Hint</h2>
+            <button type="button" className="hint-close" onClick={() => setShowHint(false)} aria-label="Close hint">×</button>
+          </div>
+          <p className="hint-title">{choice.title}</p>
+          <p className="hint-detail">{choice.detail}</p>
+        </div>
+      )}
     </>
   )
-
-  const hpPct = Math.max(0, Math.min(20, s.hp)) * 5
-  const choice = isMobile ? mobileChoice(s, pending, canFlee) : nextChoice(s, pending, canFlee)
 
   if (isMobile) {
     return (
@@ -715,11 +887,9 @@ export default function App() {
             <h1>Scoundrel</h1>
             <div className="m-controls">
               <button type="button" className="btn btn-gilded-inset m-btn" onClick={() => setShowRules(true)}>Rules</button>
+              <button type="button" className="btn btn-gilded-inset m-btn" onClick={() => setShowHint(v => !v)} aria-expanded={showHint}>Hint</button>
               <button type="button" className="btn btn-gilded-inset m-btn" onClick={() => setShowSeedPopup(true)}>New game</button>
-              <label className="music-toggle m-mute">
-                <input type="checkbox" checked={!musicOn} onChange={e => setMusicOn(!e.target.checked)} />
-                <span>Mute</span>
-              </label>
+              <button type="button" className="btn btn-gilded-inset m-btn m-cog-btn" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings"><CogIcon /></button>
             </div>
           </header>
           <audio ref={audioRef} src={track || undefined} loop preload="auto" />
@@ -755,11 +925,6 @@ export default function App() {
                 )}
               </div>
             </div>
-          </section>
-
-          <section className="next-choice m-helper" role="status" aria-live="polite">
-            <strong>{choice.title}</strong>
-            <span>{choice.detail}</span>
           </section>
 
           <section className="m-thumb" aria-label="Current room">
@@ -804,12 +969,12 @@ export default function App() {
               )}
             </div>
 
-            <button type="button" className="avoid-card m-avoid" disabled={!canFlee} onClick={() => update(fleeRoom)}
-              title={s.fledLastRoom ? 'Cannot avoid two rooms in a row' : 'Put all 4 room cards at the bottom of the deck'}
-              aria-label="Avoid room">
-              <span className="avoid-title">Avoid Room</span>
-              <span className="avoid-sub">{s.fledLastRoom ? 'You cannot skip two rooms in a row' : 'Put the 4 room cards at the bottom of the deck'}</span>
-            </button>
+            <div className="m-avoid-wrap">
+              <h2 className="zone-label m-avoid-label">Avoid Room</h2>
+              <button type="button" className="card avoid-card m-avoid" disabled={!canFlee} onClick={() => update(fleeRoom)}
+                title={s.fledLastRoom ? 'Cannot avoid two rooms in a row' : 'Put all 4 room cards at the bottom of the deck'}
+                aria-label="Avoid room card" />
+            </div>
           </section>
 
           <section className="m-status" aria-label="Game status">
@@ -847,6 +1012,12 @@ export default function App() {
         </div>
         {fxOverlays}
         {showRules && <RulesPage onClose={() => setShowRules(false)} />}
+        {showSettings && (
+          <SettingsPage musicOn={musicOn} setMusicOn={setMusicOn}
+            musicVolume={musicVolume} setMusicVolume={setMusicVolume}
+            sfxOn={sfxOn} setSfxOn={setSfxOn} sfxVolume={sfxVolume} setSfxVolume={setSfxVolume}
+            onClose={() => setShowSettings(false)} />
+        )}
         {showSeedPopup && (
           <SeedPopup onCancel={() => setShowSeedPopup(false)} onStart={startGame} />
         )}
@@ -869,23 +1040,13 @@ export default function App() {
             </div>
             {healKey > 0 && <span key={`ring-${healKey}`} className="hp-pulse-ring" />}
           </div>
-          <span>Deck: {s.deck.length} cards</span>
-          <span>Discard: {s.discard.length}</span>
           <span>Seed: {s.seed}</span>
-        </div>
-        <div className="header-actions">
-          <button className="btn btn-gilded-inset" onClick={() => setShowSeedPopup(true)}>New game</button>
         </div>
       </header>
       <audio ref={audioRef} src={track || undefined} loop preload="auto" />
 
-      <section className="next-choice" role="status" aria-live="polite">
-        <strong>{nextChoice(s, pending, canFlee).title}</strong>
-        <span>{nextChoice(s, pending, canFlee).detail}</span>
-      </section>
-
       <div className="table-wrap">
-        <img className="table-img" src="/table.png" alt="" />
+        <img className="table-img" src="/assets/table.webp" alt="" />
       <section className="room-zone">
 
         <div className="room">
@@ -949,19 +1110,19 @@ export default function App() {
 
         <div className="pile-panel" style={slotStyle(DECK_SLOT)}>
           <h2 className="zone-label">Deck</h2>
-          <div className="card back" aria-label="Deck face down"><span>🂠<br />{s.deck.length}</span></div>
+          <div className="card back" aria-label="Deck face down"><span><span className="deck-label">Remaining</span><b className="deck-count">{s.deck.length}</b></span></div>
         </div>
         <div className="pile-panel" style={slotStyle(DISCARD_SLOT)}>
           <h2 className="zone-label">Discard</h2>
           <div className="card back discard-back" aria-label="Discarded pile"><span>Discarded<br />{s.discard.length}</span></div>
         </div>
-        <button type="button" className="card avoid-card" style={slotStyle(AVOID_SLOT)} disabled={!canFlee}
-          onClick={() => update(fleeRoom)}
-          title={s.fledLastRoom ? 'Cannot avoid two rooms in a row' : 'Put all 4 room cards at the bottom of the deck'}
-          aria-label="Avoid room card">
-          <span className="avoid-title">Avoid<br />Room</span>
-          <span className="avoid-sub">{s.fledLastRoom ? '(already used: you cannot skip two rooms in a row)' : 'Put the room cards at the bottom of the deck'}</span>
-        </button>
+        <div className="pile-panel avoid-panel" style={slotStyle(AVOID_SLOT)}>
+          <h2 className="zone-label">Avoid Room</h2>
+          <button type="button" className="card avoid-card" disabled={!canFlee}
+            onClick={() => update(fleeRoom)}
+            title={s.fledLastRoom ? 'Cannot avoid two rooms in a row' : 'Put all 4 room cards at the bottom of the deck'}
+            aria-label="Avoid room card" />
+        </div>
       </section>
 
         {s.outcome && (
@@ -973,15 +1134,20 @@ export default function App() {
         )}
       </div>
       <div className="rules-zone">
-        <label className="music-toggle">
-          <input type="checkbox" checked={musicOn} onChange={e => setMusicOn(e.target.checked)} />
-          <span>Music</span>
-        </label>
+        <button type="button" className="btn btn-gilded-inset" onClick={() => setShowSeedPopup(true)}>New game</button>
+        <button type="button" className="btn btn-gilded-inset settings-btn" onClick={() => setShowSettings(true)} aria-label="Settings" title="Settings"><CogIcon /></button>
         <button type="button" className="btn btn-gilded-inset rules-btn" onClick={() => setShowRules(true)}>Rules</button>
+        <button type="button" className="btn btn-gilded-inset hint-btn" onClick={() => setShowHint(v => !v)} aria-expanded={showHint}>Hint</button>
       </div>
 
       {fxOverlays}
       {showRules && <RulesPage onClose={() => setShowRules(false)} />}
+      {showSettings && (
+        <SettingsPage musicOn={musicOn} setMusicOn={setMusicOn}
+          musicVolume={musicVolume} setMusicVolume={setMusicVolume}
+          sfxOn={sfxOn} setSfxOn={setSfxOn} sfxVolume={sfxVolume} setSfxVolume={setSfxVolume}
+          onClose={() => setShowSettings(false)} />
+      )}
       {showSeedPopup && (
         <SeedPopup
           onCancel={() => setShowSeedPopup(false)}
